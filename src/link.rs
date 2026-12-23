@@ -81,10 +81,18 @@ pub fn resolve(
 ) -> Result<(PathBuf, Vec<u8>, bool)> {
     let notebook = std::path::absolute(notebook)?;
     let folder = notebook.parent().ok_or("Missing notebook directory")?;
-    let local = folder.join(original.file_name().ok_or("Invalid PDF name")?);
+    let name = original.file_name().ok_or("Invalid PDF name")?;
+    // Windows absolute paths in shared Xournal files use backslashes.
+    #[cfg(target_os = "linux")]
+    let name = name
+        .to_str()
+        .and_then(|n| n.rsplit_once('\\'))
+        .map_or(name, |(_, file)| std::ffi::OsStr::new(file));
+    let local = folder.join(name);
     let mut named = vec![local.clone()];
     // Avoid automatically following network/device paths supplied by a notebook.
-    if matches!(original.components().next(),Some(std::path::Component::Prefix(p)) if matches!(p.kind(),std::path::Prefix::Disk(_)))
+    if (cfg!(target_os = "linux")
+        || matches!(original.components().next(),Some(std::path::Component::Prefix(p)) if matches!(p.kind(),std::path::Prefix::Disk(_))))
         && original.is_absolute()
         && original != local
     {

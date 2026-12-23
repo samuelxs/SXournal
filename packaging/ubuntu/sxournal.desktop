@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=SXournal
+Comment=Annotate PDFs and write notes
+Exec=sxournal %f
+TryExec=sxournal
+Icon=sxournal
+Terminal=false
+Categories=Office;
+MimeType=application/pdf;application/x-xournal;application/x-sxournal;
+Keywords=notes;draw;annotate;highlight;PDF;

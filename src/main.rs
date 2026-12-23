@@ -1,7 +1,9 @@
-#![cfg_attr(not(test), windows_subsystem = "windows")]
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 mod document;
 mod export;
 mod link;
+#[cfg(target_os = "linux")]
+mod poppler;
 mod recovery;
 mod ui;
 mod xoj;
@@ -75,6 +77,21 @@ struct App {
     closing: bool,
     message: String,
 }
+#[cfg(target_os = "linux")]
+fn xdg_dir(var: &str, default: &str) -> PathBuf {
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| {
+            PathBuf::from(std::env::var_os("HOME").expect("HOME is required")).join(default)
+        })
+        .join("sxournal")
+}
+#[cfg(target_os = "linux")]
+fn config() -> PathBuf {
+    xdg_dir("XDG_CONFIG_HOME", ".config").join("bindings.json")
+}
+#[cfg(windows)]
 fn config() -> PathBuf {
     PathBuf::from(std::env::var_os("APPDATA").unwrap_or_else(|| std::env::temp_dir().into()))
         .join("SXournal")
@@ -442,7 +459,12 @@ impl App {
     }
 }
 fn main() -> eframe::Result<()> {
-    let path = std::env::args_os().nth(1);
+    let mut args = std::env::args_os().skip(1);
+    let mut path = args.next();
+    let probe = path.as_deref() == Some(std::ffi::OsStr::new("--check-render"));
+    if probe {
+        path = Some(args.next().expect("Provide a sample PDF to check"));
+    }
     eframe::run_native(
         "SXournal",
         eframe::NativeOptions {
@@ -466,9 +488,62 @@ fn main() -> eframe::Result<()> {
             } else if let Err(e) = app.offer_recovery(recovery::prompt) {
                 app.recovery.error = format!("Could not load recovery copy: {e}");
             }
-            Ok(Box::new(app))
+            if probe {
+                Ok(Box::new(RenderCheck(app)) as Box<dyn eframe::App>)
+            } else {
+                Ok(Box::new(app))
+            }
         }),
     )
+}
+// Exercise the native graphics pipeline with a known nonblank PDF.
+// Only pixel counts are reported. No image is written to disk.
+struct RenderCheck(App);
+impl eframe::App for RenderCheck {
+    fn update(&mut self, ctx: &Context, frame: &mut eframe::Frame) {
+        if self.0.closing {
+            return;
+        }
+        self.0.update(ctx, frame);
+        let counts = ctx.input(|i| {
+            i.events.iter().find_map(|event| {
+                let Event::Screenshot { image, .. } = event else {
+                    return None;
+                };
+                let w = image.size[0];
+                let h = image.size[1];
+                let mut dark = 0;
+                let mut white = 0;
+                for row in image.pixels.chunks_exact(w).skip(h / 5).take(h * 2 / 3) {
+                    for p in &row[w / 4..3 * w / 4] {
+                        if p.r() < 140 {
+                            dark += 1;
+                        }
+                        if p.r() > 250 {
+                            white += 1;
+                        }
+                    }
+                }
+                Some((dark, white))
+            })
+        });
+        if let Some((dark, white)) = counts {
+            println!(
+                "Pages: {}, canvas dark pixels: {dark}, white pixels: {white}",
+                self.0.book.pages.len()
+            );
+            assert!(
+                self.0.texture.is_some() && dark > 100 && white > 1000,
+                "PDF rendering check failed: {}",
+                self.0.message
+            );
+            self.0.closing = true;
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        } else {
+            ctx.send_viewport_cmd(ViewportCommand::Screenshot(Default::default()));
+            ctx.request_repaint();
+        }
+    }
 }
 #[cfg(test)]
 mod tests;

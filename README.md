@@ -1,6 +1,31 @@
 # SXournal 0.1.0
 
-A Windows notebook for marking up PDFs and blank pages. All document processing is local.
+A Windows and Linux notebook for marking up PDFs and blank pages. All document processing is local.
+
+## Windows x64
+
+Run the SXournal MSI and open SXournal from the Start menu. To build the MSI from source, see [Windows development](#windows-development). Both Windows and Ubuntu use the same Cargo project. Generated installers are local build outputs in `target/dist`.
+
+## Ubuntu 24.04 LTS (amd64)
+
+Install from the directory containing the package.
+
+```sh
+sudo apt install ./sxournal_0.1.0-1_amd64.deb
+sxournal
+```
+
+The app also appears in the desktop application menu. To open a file, run `sxournal "/path/to/paper.pdf"`. Use `sudo apt remove sxournal` to uninstall. Settings and recovery copies live under `~/.config/sxournal` and `~/.local/state/sxournal/recovery` respectively, respecting XDG overrides. Keep a linked PDF beside its .xoj file when transferring between computers.
+
+To build with current stable Rust, install the Ubuntu prerequisites and run these commands from the repository root.
+
+```sh
+sudo apt install build-essential pkg-config libgtk-3-dev libgl1-mesa-dri libxkbcommon-x11-0 poppler-utils desktop-file-utils
+cargo test --release --locked
+bash packaging/ubuntu/build.sh
+```
+
+The package is written to `target/dist`. On Ubuntu with a graphical display, run `sxournal --check-render /usr/share/doc/shared-mime-info/shared-mime-info-spec.pdf` to check a known nonblank PDF. The diagnostic reports pixel counts and closes the test window.
 
 ## First minute
 
@@ -27,8 +52,17 @@ When annotating a PDF, Save suggests the original name and folder with the .xoj 
 
 Save an editable **.sxournal** notebook to keep the original PDF and the annotation objects together. The file is a ZIP with pages-v1.json and an optional original.pdf. Keep the notebook for future edits. SXournal writes unsaved annotations to %LOCALAPPDATA%\SXournal\Recovery every 10 seconds while editing. After an interruption, reopen the same PDF or notebook at the same path. For an untitled notebook, start SXournal without a file. Choose Yes to restore, No to delete the recovery copy, or Cancel to keep it for later. Save restored edits explicitly. Recovery never overwrites the original file. The last few seconds of changes may be lost.
 
-**Export PDF** creates a flattened image of each page. Text search, links and original PDF objects are lost in that copy. Use a separate filename. Export runs synchronously and may take time on large files. PDF loading uses Windows.Data.Pdf and supports unencrypted files up to 512 MiB. Ink uses fixed width. This version focuses on mouse and keyboard.
+**Export PDF** creates a flattened image of each page. Text search, links and original PDF objects are lost in that copy. Use a separate filename. Export runs synchronously and may take time on large files. PDF loading uses Windows.Data.Pdf on Windows and Poppler on Linux and supports unencrypted files up to 512 MiB. Ink uses fixed width. This version focuses on mouse and keyboard.
 
-## Development
+## Windows development
 
 Use Windows x64 with stable Rust (MSVC), Visual Studio C++ Build Tools and Windows SDK. Run `cargo run --locked` or pass a document with `cargo run --locked -- "path to file.pdf"`. Run `cargo test --locked` for the model, canvas interaction and PDF round-trip tests. The local build enables optimization for the application and image processing.
+
+To build the per-user installer, extract the WiX 3.14.1 binaries to `target\wix` or pass their directory with `-Wix`. Run these commands in PowerShell from the repository root.
+
+```powershell
+cargo build --locked
+.\packaging\build.ps1
+```
+
+For a release build, run `cargo build --release --locked` and then `.\packaging\build.ps1 -Profile release`.

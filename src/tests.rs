@@ -1,5 +1,23 @@
 use super::*;
 use PointerButton::*;
+#[cfg(target_os = "linux")]
+#[test]
+fn linked_windows_pdf_in_linux_folder() {
+    let d = tempfile::tempdir().unwrap();
+    let pdf = d.path().join("article.pdf");
+    std::fs::write(&pdf, b"original").unwrap();
+    let mut ui = Script::default();
+    let (found, _, moved) = link::resolve(
+        &d.path().join("article.xoj"),
+        std::path::Path::new(r"C:\papers\article.pdf"),
+        Some(&link::hash(b"original")),
+        &mut ui,
+    )
+    .unwrap();
+    assert_eq!(found, pdf);
+    assert!(moved);
+    assert_eq!(ui.picks, 0);
+}
 fn line(app: &mut App) {
     app.start(Line, Primary, pos2(30., 60.), 5., false);
     app.motion(pos2(130., 62.), 5., false);

@@ -9,7 +9,7 @@ try {
     New-Item -ItemType Directory -Force target\dist | Out-Null
     & "$Wix\candle.exe" -nologo -arch x64 "-dVersion=$version" "-dBinary=$binary" -out target\SXournal.wixobj packaging\SXournal.wxs
     if ($LASTEXITCODE) { throw "MSI compilation failed" }
-    & "$Wix\light.exe" -nologo -spdb -out $out target\SXournal.wixobj
+    & "$Wix\light.exe" -nologo -spdb -ext "$Wix\WixUIExtension.dll" -ext "$Wix\WixUtilExtension.dll" -out $out target\SXournal.wixobj
     if ($LASTEXITCODE) { throw "MSI linking failed" }
     Get-FileHash $out
 } finally { Pop-Location }

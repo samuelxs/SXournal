@@ -26,6 +26,9 @@ pub struct Recovery {
 }
 fn location(root: Option<&Path>, document: Option<&Path>) -> PathBuf {
     let folder = root.map(Path::to_owned).unwrap_or_else(|| {
+        #[cfg(target_os = "linux")]
+        return xdg_dir("XDG_STATE_HOME", ".local/state").join("recovery");
+        #[cfg(windows)]
         std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
@@ -37,6 +40,9 @@ fn location(root: Option<&Path>, document: Option<&Path>) -> PathBuf {
             let path = fs::canonicalize(p)
                 .or_else(|_| std::path::absolute(p))
                 .unwrap_or_else(|_| p.to_owned());
+            #[cfg(target_os = "linux")]
+            return link::hash(path.as_os_str().as_encoded_bytes());
+            #[cfg(windows)]
             link::hash(path.to_string_lossy().to_lowercase().as_bytes())
         })
         .unwrap_or_else(|| "untitled".to_string());

@@ -5,6 +5,7 @@ use std::{
     io::{Read, Write},
     path::Path,
 };
+#[cfg(windows)]
 use windows::{Data::Pdf::*, Storage::Streams::*};
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Debug)]
@@ -108,14 +109,20 @@ pub struct Book {
     pub relinked: bool,
     pub pages: Vec<Page>,
     pub bytes: Vec<u8>,
+    #[cfg(windows)]
     pdf: Option<PdfDocument>,
+    #[cfg(target_os = "linux")]
+    pdf_pages: u32,
 }
 impl Default for Book {
     fn default() -> Self {
         Self {
             pages: vec![Page::default()],
             bytes: vec![],
+            #[cfg(windows)]
             pdf: None,
+            #[cfg(target_os = "linux")]
+            pdf_pages: 0,
             source: None,
             relinked: false,
         }
@@ -133,6 +140,20 @@ impl Book {
         if bytes.len() > 512 << 20 {
             return Err("PDF exceeds 512 MiB".into());
         }
+        Self::load_pdf(bytes)
+    }
+    #[cfg(target_os = "linux")]
+    fn load_pdf(bytes: Vec<u8>) -> Result<Self> {
+        let pages = crate::poppler::pages(&bytes)?;
+        Ok(Self {
+            pdf_pages: pages.len() as u32,
+            pages,
+            bytes,
+            ..Default::default()
+        })
+    }
+    #[cfg(windows)]
+    fn load_pdf(bytes: Vec<u8>) -> Result<Self> {
         let s = InMemoryRandomAccessStream::new()?;
         let w = DataWriter::CreateDataWriter(&s.GetOutputStreamAt(0)?)?;
         w.WriteBytes(&bytes)?;
@@ -170,6 +191,13 @@ impl Book {
         let Some(i) = page.background else {
             return Ok(image::RgbImage::from_pixel(w, h, image::Rgb([255; 3])));
         };
+        #[cfg(target_os = "linux")]
+        return crate::poppler::render(&self.bytes, i, w, h);
+        #[cfg(windows)]
+        self.render_pdf(i, w, h)
+    }
+    #[cfg(windows)]
+    fn render_pdf(&self, i: u32, w: u32, h: u32) -> Result<image::RgbImage> {
         let p = self.pdf.as_ref().ok_or("Missing PDF")?.GetPage(i)?;
         let opt = PdfPageRenderOptions::new()?;
         opt.SetDestinationWidth(w)?;
@@ -236,6 +264,9 @@ impl Book {
         Ok(book)
     }
     pub fn validate_pages(&self, pages: &[Page]) -> Result<()> {
+        #[cfg(target_os = "linux")]
+        let count = self.pdf_pages;
+        #[cfg(windows)]
         let count = match &self.pdf {
             Some(pdf) => pdf.PageCount()?,
             None => 0,
