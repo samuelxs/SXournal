@@ -145,13 +145,13 @@ impl App {
  if ui.add_enabled(self.index>0,Button::new("<")).clicked(){self.goto(self.index-1)}
  ui.strong(format!("{} / {}",self.index+1,self.book.pages.len()));
  if ui.add_enabled(self.index+1<self.book.pages.len(),Button::new(">")).clicked(){self.goto(self.index+1)}
- if ui.button("+ Page").clicked(){self.book.pages.push(Page::default());self.goto(self.book.pages.len()-1);self.dirty=true;self.message.clear();}
+ if ui.button("+ Page").clicked(){self.book.pages.push(Page::default());self.goto(self.book.pages.len()-1);self.dirty=true;self.recovery.pending=true;self.message.clear();}
  ui.separator();
  if ui.button("−").clicked(){self.zoom=(self.zoom/1.2).max(0.3)}
  if ui.button(format!("{:.0}%",self.zoom*100.)).on_hover_text("Reset view").clicked(){self.zoom=1.;self.pan=Vec2::ZERO;}
  if ui.button("+").clicked(){self.zoom=(self.zoom*1.2).min(5.)}
  ui.separator();
- let msg=if !self.message.is_empty(){self.message.clone()}else if self.editing.is_some(){"Esc to finish typing   •   Enter for new line".into()}else{
+ let msg=if !self.recovery.error.is_empty(){self.recovery.error.clone()}else if !self.message.is_empty(){self.message.clone()}else if self.editing.is_some(){"Esc to finish typing   •   Enter for new line".into()}else{
  format!("Right: {:?}    Middle: {:?}    T: Text    Space: Pan    Ctrl+wheel: Zoom",self.bindings[1],self.bindings[2])};
  ui.add(Label::new(RichText::new(&msg).color(TEAL)).truncate()).on_hover_text(msg);
  });
@@ -401,6 +401,9 @@ impl App {
                 .hint_text("Type here…")
                 .show(&mut editor);
             m.extent = (output.galley.size() / scale).into();
+            if output.response.changed() {
+                self.recovery.pending = true;
+            }
             if self.focus {
                 output.response.request_focus();
                 self.focus = false;
@@ -504,5 +507,15 @@ impl eframe::App for App {
                 self.canvas(ui, active && self.confirm.is_none() && !self.settings);
             });
         self.dialogs(ctx);
+        if !self.closing {
+            if self
+                .drag
+                .as_ref()
+                .is_some_and(|d| d.tool != Pan && !d.box_select)
+            {
+                self.recovery.pending = true;
+            }
+            self.autosave(ctx, std::time::Instant::now());
+        }
     }
 }

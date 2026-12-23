@@ -231,11 +231,19 @@ impl Book {
         } else {
             Self::default()
         };
+        book.validate_pages(&pages)?;
+        book.pages = pages;
+        Ok(book)
+    }
+    pub fn validate_pages(&self, pages: &[Page]) -> Result<()> {
+        let count = match &self.pdf {
+            Some(pdf) => pdf.PageCount()?,
+            None => 0,
+        };
         if pages.is_empty()
             || pages.iter().any(|p| {
                 p.size.iter().any(|v| !(1.0..=50000.).contains(v))
-                    || p.background
-                        .is_some_and(|i| book.pdf.is_none() || i as usize >= book.pages.len())
+                    || p.background.is_some_and(|i| i >= count)
                     || p.marks.iter().any(|m| {
                         m.points.is_empty()
                             || !(0.1..=200.).contains(&m.width)
@@ -245,7 +253,6 @@ impl Book {
         {
             return Err("Invalid notebook".into());
         }
-        book.pages = pages;
-        Ok(book)
+        Ok(())
     }
 }

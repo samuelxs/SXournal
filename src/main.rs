@@ -2,6 +2,7 @@
 mod document;
 mod export;
 mod link;
+mod recovery;
 mod ui;
 mod xoj;
 use Tool::*;
@@ -49,6 +50,7 @@ enum Action {
     Close,
 }
 struct App {
+    recovery: recovery::Recovery,
     book: Book,
     index: usize,
     path: Option<PathBuf>,
@@ -83,6 +85,7 @@ impl Default for App {
     fn default() -> Self {
         Self {
             book: Book::default(),
+            recovery: Default::default(),
             index: 0,
             path: None,
             bindings: std::fs::read(config())
@@ -137,6 +140,7 @@ impl App {
             }
             self.redo.clear();
             self.dirty = true;
+            self.recovery.pending = true;
             self.message.clear()
         }
     }
@@ -165,6 +169,7 @@ impl App {
             }
             self.selected.clear();
             self.dirty = true;
+            self.recovery.pending = true;
             self.message.clear()
         }
     }
@@ -327,6 +332,7 @@ impl App {
         }
         match self.book.save(&path) {
             Ok(()) => {
+                self.recovery.clear();
                 self.path = Some(path);
                 self.dirty = false;
                 self.message = "Notebook saved".into();
@@ -375,10 +381,12 @@ impl App {
         self.confirm = None;
         match action {
             Action::Close => {
+                self.recovery.clear();
                 self.closing = true;
                 ctx.send_viewport_cmd(ViewportCommand::Close)
             }
             Action::New => {
+                self.recovery.clear();
                 *self = Self {
                     bindings: self.bindings,
                     ..Self::default()
@@ -400,7 +408,7 @@ impl App {
                 let pdf = path
                     .extension()
                     .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-                *self = Self {
+                let mut next = Self {
                     dirty: book.relinked,
                     message: if book.relinked {
                         "PDF relinked. Save to remember this PDF.".into()
@@ -411,7 +419,23 @@ impl App {
                     bindings: self.bindings,
                     path: (!pdf).then(|| path.clone()),
                     ..Self::default()
+                };
+                let same = self.recovery_key().is_some_and(|current| {
+                    current == path
+                        || std::fs::canonicalize(current)
+                            .is_ok_and(|p| Some(p) == std::fs::canonicalize(&path).ok())
+                });
+                if !same {
+                    match next.offer_recovery(recovery::prompt) {
+                        Ok(true) => {}
+                        Ok(false) => return,
+                        Err(e) => {
+                            next.recovery.error = format!("Could not load recovery copy: {e}")
+                        }
+                    }
                 }
+                self.recovery.clear();
+                *self = next;
             }
             Err(e) => self.message = format!("Open failed: {e}"),
         }
@@ -439,6 +463,8 @@ fn main() -> eframe::Result<()> {
             let mut app = App::default();
             if let Some(p) = path {
                 app.load(p.into())
+            } else if let Err(e) = app.offer_recovery(recovery::prompt) {
+                app.recovery.error = format!("Could not load recovery copy: {e}");
             }
             Ok(Box::new(app))
         }),
