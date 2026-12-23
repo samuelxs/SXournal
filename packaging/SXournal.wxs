@@ -1,0 +1,34 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="SXournal" Manufacturer="SXournal" Language="1033"
+           Version="$(var.Version)" UpgradeCode="A49C0700-96A9-49D7-B704-37D03CFE139B">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of SXournal is installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramsDir" Name="Programs">
+          <Directory Id="INSTALLFOLDER" Name="SXournal">
+            <Component Id="Application" Guid="095F1D99-6C94-47B9-9461-878631E08D8B" Win64="yes">
+              <File Id="AppExe" Source="$(var.Binary)" Name="SXournal.exe" />
+              <File Id="Guide" Source="README.md" />
+              <RegistryValue Root="HKCU" Key="Software\SXournal" Name="InstallPath" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+              <RemoveFolder Id="RemoveApp" On="uninstall" />
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="Menu" Guid="10527A3F-9F2B-4F7E-83BC-B20B5CC35C5E" Win64="yes">
+          <Shortcut Id="StartSXournal" Name="SXournal" Target="[INSTALLFOLDER]SXournal.exe" WorkingDirectory="INSTALLFOLDER" Description="Annotate PDFs and take notes" />
+          <RegistryValue Root="HKCU" Key="Software\SXournal" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Title="SXournal" Level="1">
+      <ComponentRef Id="Application" />
+      <ComponentRef Id="Menu" />
+    </Feature>
+  </Product>
+</Wix>
