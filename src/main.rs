@@ -1,7 +1,9 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod document;
 mod export;
+mod link;
 mod ui;
+mod xoj;
 use Tool::*;
 use document::*;
 use eframe::egui::*;
@@ -50,7 +52,6 @@ struct App {
     book: Book,
     index: usize,
     path: Option<PathBuf>,
-    source: Option<PathBuf>,
     bindings: [Tool; 5],
     settings: bool,
     color: usize,
@@ -77,14 +78,13 @@ fn config() -> PathBuf {
         .join("SXournal")
         .join("bindings.json")
 }
-const DEFAULTS: [Tool; 5] = [Pen, Erase, Select, Text, Highlight];
+const DEFAULTS: [Tool; 5] = [Pen, Text, Erase, Select, Highlight];
 impl Default for App {
     fn default() -> Self {
         Self {
             book: Book::default(),
             index: 0,
             path: None,
-            source: None,
             bindings: std::fs::read(config())
                 .ok()
                 .and_then(|b| serde_json::from_slice(&b).ok())
@@ -279,24 +279,51 @@ impl App {
             }
         }
     }
+    fn suggested_path(&self) -> PathBuf {
+        self.path
+            .clone()
+            .or_else(|| self.book.source.as_ref().map(|p| p.with_extension("xoj")))
+            .unwrap_or_else(|| PathBuf::from("Notebook.sxournal"))
+    }
     fn save(&mut self, as_new: bool) -> bool {
         self.finish();
+        let suggested = self.suggested_path();
+        let xoj = xoj::is_xoj(&suggested);
         let dest = if as_new { None } else { self.path.clone() }.or_else(|| {
-            rfd::FileDialog::new()
-                .add_filter("SXournal", &["sxournal"])
-                .set_file_name("Notebook.sxournal")
+            let mut dialog = rfd::FileDialog::new();
+            if let Some(parent) = suggested.parent().filter(|p| p.is_dir()) {
+                dialog = dialog.set_directory(parent);
+            }
+            let extensions = if xoj {
+                ["xoj", "sxournal"]
+            } else {
+                ["sxournal", "xoj"]
+            };
+            dialog
+                .add_filter("Notebook (.xoj or .sxournal)", &extensions)
+                .set_file_name(suggested.file_name().unwrap().to_string_lossy())
                 .save_file()
         });
         let Some(mut path) = dest else { return false };
         if path.extension().is_none() {
-            path.set_extension("sxournal");
+            path.set_extension(if xoj { "xoj" } else { "sxournal" });
         }
-        if !path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("sxournal"))
+        if !xoj::is_xoj(&path)
+            && !path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("sxournal"))
         {
-            self.message = "Choose a .sxournal file".into();
+            self.message = "Choose a .xoj or .sxournal file".into();
             return false;
+        }
+        if xoj::is_xoj(&path) && self.book.source.is_none() && !self.book.bytes.is_empty() {
+            match link::locate_embedded(&path, &self.book.bytes) {
+                Ok(file) => self.book.source = Some(file),
+                Err(e) => {
+                    self.message = e.to_string();
+                    return false;
+                }
+            }
         }
         match self.book.save(&path) {
             Ok(()) => {
@@ -318,7 +345,11 @@ impl App {
             .set_file_name("Annotated.pdf")
             .save_file()
         {
-            if self.source.as_ref() == Some(&path)
+            if self
+                .book
+                .source
+                .as_ref()
+                .is_some_and(|p| p.as_os_str().eq_ignore_ascii_case(path.as_os_str()))
                 || !path
                     .extension()
                     .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
@@ -355,7 +386,7 @@ impl App {
             }
             Action::Open => {
                 if let Some(path) = rfd::FileDialog::new()
-                    .add_filter("Notebook or PDF", &["sxournal", "pdf"])
+                    .add_filter("Notebook or PDF", &["sxournal", "xoj", "pdf"])
                     .pick_file()
                 {
                     self.load(path)
@@ -370,10 +401,15 @@ impl App {
                     .extension()
                     .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
                 *self = Self {
+                    dirty: book.relinked,
+                    message: if book.relinked {
+                        "PDF relinked. Save to remember this PDF.".into()
+                    } else {
+                        String::new()
+                    },
                     book,
                     bindings: self.bindings,
                     path: (!pdf).then(|| path.clone()),
-                    source: pdf.then_some(path),
                     ..Self::default()
                 }
             }

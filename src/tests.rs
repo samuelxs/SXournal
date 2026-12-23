@@ -7,10 +7,13 @@ fn line(app: &mut App) {
 }
 #[test]
 fn temporary_erase_undo_redo() {
-    let mut app = App::default();
+    let mut app = App {
+        bindings: DEFAULTS,
+        ..App::default()
+    };
     line(&mut app);
     assert_eq!(app.page().marks[0].points[1], [130., 60.]);
-    app.start(Erase, Secondary, pos2(80., 15.), 5., false);
+    app.start(Erase, Middle, pos2(80., 15.), 5., false);
     app.motion(pos2(80., 90.), 5., false);
     app.finish();
     assert!(app.page().marks.is_empty());
@@ -24,15 +27,15 @@ fn temporary_erase_undo_redo() {
 fn move_and_delete_group() {
     let mut a = App::default();
     line(&mut a);
-    a.start(Text, Extra1, pos2(50., 20.), 5., false);
+    a.start(Text, Secondary, pos2(50., 20.), 5., false);
     a.marks()[1].text = "Olá".into();
     a.marks()[1].extent = [30., 24.];
     a.finish();
-    a.start(Select, Middle, pos2(10., 5.), 5., false);
+    a.start(Select, Extra1, pos2(10., 5.), 5., false);
     a.motion(pos2(170., 100.), 5., false);
     a.finish();
     assert_eq!(a.selected.len(), 2);
-    a.start(Select, Middle, pos2(55., 22.), 5., false);
+    a.start(Select, Extra1, pos2(55., 22.), 5., false);
     a.motion(pos2(65., 32.), 5., false);
     a.finish();
     assert_eq!(a.page().marks[0].points[0], [40., 70.]);
@@ -47,7 +50,7 @@ fn export_import_save_reload() {
     line(&mut a);
     a.book.pages.push(Page::default());
     a.goto(1);
-    a.start(Text, Extra1, pos2(55., 33.), 3., false);
+    a.start(Text, Secondary, pos2(55., 33.), 3., false);
     a.marks()[0].text = "Test".into();
     a.finish();
     let pdf = a.book.export().unwrap();
@@ -69,7 +72,10 @@ fn export_import_save_reload() {
 }
 #[test]
 fn blank_and_invalid_inputs() {
-    let mut app = App::default();
+    let mut app = App {
+        bindings: DEFAULTS,
+        ..App::default()
+    };
     app.start(Text, Primary, pos2(10., 10.), 2., false);
     app.finish();
     assert!(!app.dirty);
@@ -78,7 +84,10 @@ fn blank_and_invalid_inputs() {
 #[test]
 fn canvas_switches_between_buttons_and_typing() {
     let ctx = Context::default();
-    let mut app = App::default();
+    let mut app = App {
+        bindings: DEFAULTS,
+        ..App::default()
+    };
     let frame = |app: &mut App, events: Vec<Event>| {
         let raw = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1000., 800.))),
@@ -103,12 +112,12 @@ fn canvas_switches_between_buttons_and_typing() {
     );
     frame(
         &mut app,
-        vec![click(Secondary, true, 300.), click(Secondary, false, 300.)],
+        vec![click(Middle, true, 300.), click(Middle, false, 300.)],
     );
     assert!(app.page().marks.is_empty());
     frame(
         &mut app,
-        vec![click(Extra1, true, 230.), click(Extra1, false, 230.)],
+        vec![click(Secondary, true, 230.), click(Secondary, false, 230.)],
     );
     frame(
         &mut app,
@@ -123,8 +132,120 @@ fn canvas_switches_between_buttons_and_typing() {
     let start = app.page().marks[0].points[0][0];
     frame(
         &mut app,
-        vec![click(Middle, true, 239.), click(Middle, false, 340.)],
+        vec![click(Extra1, true, 239.), click(Extra1, false, 340.)],
     );
     assert_eq!(app.page().marks[0].points[0][0], start + 101.);
     assert_eq!(app.bindings[0], Pen);
+}
+#[test]
+fn pdf_suggests_original_xournal_name_and_reopens() {
+    assert_eq!(DEFAULTS, [Pen, Text, Erase, Select, Highlight]);
+    let mut a = App {
+        bindings: DEFAULTS,
+        ..Default::default()
+    };
+    assert_eq!(a.suggested_path(), PathBuf::from("Notebook.sxournal"));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Estudo 2.3.PDF");
+    let pdf = a.book.export().unwrap();
+    std::fs::write(&path, &pdf).unwrap();
+    a.load(path.clone());
+    let dest = a.suggested_path();
+    assert_eq!(dest, dir.path().join("Estudo 2.3.xoj"));
+    line(&mut a);
+    a.start(Text, Secondary, pos2(45., 30.), 3., false);
+    let note = "Café & <notes>\nsecond line";
+    a.marks()[1].text = note.into();
+    a.finish();
+    a.book.pages.push(Page::default());
+    a.book.save(&dest).unwrap();
+    a.book.save(&dest).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), pdf);
+    let b = Book::open(&dest).unwrap();
+    assert_eq!(b.bytes, pdf);
+    assert_eq!(b.pages.len(), 2);
+    assert_eq!(b.pages[0].marks[1].text, note);
+    assert_eq!(b.pages[0].marks[0].points, a.page().marks[0].points);
+    let sibling = dir.path().join("Estudo 2.3.xoj.bg.pdf");
+    assert!(!sibling.exists());
+    let renamed = dir.path().join("New & revised.pdf");
+    std::fs::rename(&path, &renamed).unwrap();
+    let moved = Book::open(&dest).unwrap();
+    assert_eq!(moved.source.as_ref(), Some(&renamed));
+    assert!(moved.relinked);
+    moved.save(&dest).unwrap();
+    assert!(!Book::open(&dest).unwrap().relinked);
+}
+
+#[derive(Default)]
+struct Script {
+    choices: std::collections::VecDeque<link::Choice>,
+    files: std::collections::VecDeque<PathBuf>,
+    warned: Vec<PathBuf>,
+    picks: usize,
+}
+impl link::Prompt for Script {
+    fn choose(&mut self, _: &std::path::Path) -> Option<PathBuf> {
+        self.picks += 1;
+        self.files.pop_front()
+    }
+    fn confirm(&mut self, p: &std::path::Path, known: bool) -> link::Choice {
+        assert!(known);
+        self.warned.push(p.to_owned());
+        self.choices.pop_front().expect("Unexpected prompt")
+    }
+}
+#[test]
+fn changed_same_name_requires_approval_or_recovers_renamed_original() {
+    use link::Choice::*;
+    let d = tempfile::tempdir().unwrap();
+    let pdf = d.path().join("article.pdf");
+    let xoj = pdf.with_extension("xoj");
+    let other = d.path().join("renamed.pdf");
+    std::fs::write(&pdf, b"changed").unwrap();
+    std::fs::write(&other, b"original").unwrap();
+    let hash = link::hash(b"original");
+    let mut ui = Script {
+        choices: [Cancel, Use, Search].into(),
+        ..Default::default()
+    };
+    assert!(link::resolve(&xoj, &pdf, Some(&hash), &mut ui).is_err());
+    let (_, bytes, dirty) = link::resolve(&xoj, &pdf, Some(&hash), &mut ui).unwrap();
+    assert_eq!(bytes, b"changed");
+    assert!(dirty);
+    let (found, bytes, _) = link::resolve(&xoj, &pdf, Some(&hash), &mut ui).unwrap();
+    assert_eq!(found, other);
+    assert_eq!(bytes, b"original");
+    assert_eq!(ui.warned, vec![pdf; 3]);
+    assert_eq!(ui.picks, 0);
+}
+#[test]
+fn manually_selected_pdf_can_be_rejected_accepted_or_cancelled() {
+    use link::Choice::*;
+    let d = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let pdf = d.path().join("missing.pdf");
+    let xoj = pdf.with_extension("xoj");
+    let wrong = outside.path().join("wrong.pdf");
+    let right = outside.path().join("right.pdf");
+    std::fs::write(&wrong, b"changed").unwrap();
+    std::fs::write(&right, b"original").unwrap();
+    let hash = link::hash(b"original");
+    let mut ui = Script {
+        choices: [Search, Use, Cancel].into(),
+        files: [wrong.clone(), right.clone(), wrong.clone(), wrong.clone()].into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        link::resolve(&xoj, &pdf, Some(&hash), &mut ui).unwrap().0,
+        right
+    );
+    assert_eq!(
+        link::resolve(&xoj, &pdf, Some(&hash), &mut ui).unwrap().0,
+        wrong
+    );
+    assert!(link::resolve(&xoj, &pdf, Some(&hash), &mut ui).is_err());
+    assert!(link::resolve(&xoj, &pdf, Some(&hash), &mut ui).is_err());
+    assert_eq!(ui.warned, vec![wrong; 3]);
+    assert_eq!(ui.picks, 5);
 }

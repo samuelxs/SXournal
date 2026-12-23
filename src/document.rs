@@ -104,6 +104,8 @@ impl Default for Page {
     }
 }
 pub struct Book {
+    pub source: Option<std::path::PathBuf>,
+    pub relinked: bool,
     pub pages: Vec<Page>,
     pub bytes: Vec<u8>,
     pdf: Option<PdfDocument>,
@@ -114,6 +116,8 @@ impl Default for Book {
             pages: vec![Page::default()],
             bytes: vec![],
             pdf: None,
+            source: None,
+            relinked: false,
         }
     }
 }
@@ -154,6 +158,8 @@ impl Book {
             pages,
             bytes,
             pdf: Some(pdf),
+            source: None,
+            relinked: false,
         })
     }
     pub fn raster(&self, page: &Page, scale: f32) -> Result<image::RgbImage> {
@@ -179,6 +185,9 @@ impl Book {
         Ok(image::load_from_memory(&bytes)?.to_rgb8())
     }
     pub fn save(&self, path: &Path) -> Result<()> {
+        if crate::xoj::is_xoj(path) {
+            return crate::xoj::save(self, path);
+        }
         use zip::{ZipWriter, write::SimpleFileOptions};
         let mut tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
         let mut z = ZipWriter::new(&mut tmp);
@@ -198,11 +207,16 @@ impl Book {
         Ok(())
     }
     pub fn open(path: &Path) -> Result<Self> {
+        if crate::xoj::is_xoj(path) {
+            return crate::xoj::open(path);
+        }
         if path
             .extension()
             .is_some_and(|s| s.eq_ignore_ascii_case("pdf"))
         {
-            return Self::from_pdf(fs::read(path)?);
+            let mut book = Self::from_pdf(fs::read(path)?)?;
+            book.source = Some(std::path::absolute(path)?);
+            return Ok(book);
         }
         let mut z = zip::ZipArchive::new(fs::File::open(path)?)?;
         let pages: Vec<Page> = serde_json::from_reader(std::io::BufReader::new(

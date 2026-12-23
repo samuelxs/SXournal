@@ -34,7 +34,7 @@ impl App {
         let name = self
             .path
             .as_ref()
-            .or(self.source.as_ref())
+            .or(self.book.source.as_ref())
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or("Untitled notebook".into());
@@ -62,7 +62,7 @@ impl App {
                     }
                     if ui
                         .button("Open")
-                        .on_hover_text("PDF or .sxournal   Ctrl+O")
+                        .on_hover_text("PDF, .xoj or .sxournal   Ctrl+O")
                         .clicked()
                     {
                         self.request(Action::Open, ctx)
