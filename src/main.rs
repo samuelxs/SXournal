@@ -1,3 +1,412 @@
-fn main() {
-    println!("Hello, world!");
+#![cfg_attr(not(test), windows_subsystem = "windows")]
+mod document;
+mod export;
+mod ui;
+use Tool::*;
+use document::*;
+use eframe::egui::*;
+use std::path::PathBuf;
+const TEAL: Color32 = Color32::from_rgb(0, 106, 102);
+const INK: Color32 = Color32::from_rgb(28, 46, 64);
+const COLORS: [[u8; 3]; 7] = [
+    [28, 46, 64],
+    [31, 98, 205],
+    [210, 54, 66],
+    [0, 132, 105],
+    [140, 68, 186],
+    [239, 129, 37],
+    [255, 211, 35],
+];
+fn rgb(c: [u8; 3]) -> Color32 {
+    Color32::from_rgb(c[0], c[1], c[2])
 }
+#[derive(Clone, Copy)]
+struct View {
+    origin: Pos2,
+    scale: f32,
+}
+impl View {
+    fn screen(self, p: Point) -> Pos2 {
+        self.origin + Vec2::from(p) * self.scale
+    }
+    fn page(self, p: Pos2) -> Pos2 {
+        ((p - self.origin) / self.scale).to_pos2()
+    }
+}
+struct Drag {
+    button: PointerButton,
+    tool: Tool,
+    start: Pos2,
+    last: Pos2,
+    box_select: bool,
+}
+#[derive(Clone, Copy)]
+enum Action {
+    New,
+    Open,
+    Close,
+}
+struct App {
+    book: Book,
+    index: usize,
+    path: Option<PathBuf>,
+    source: Option<PathBuf>,
+    bindings: [Tool; 5],
+    settings: bool,
+    color: usize,
+    marker: usize,
+    width: f32,
+    zoom: f32,
+    pan: Vec2,
+    texture: Option<TextureHandle>,
+    cached: Option<usize>,
+    drag: Option<Drag>,
+    editing: Option<usize>,
+    focus: bool,
+    selected: Vec<usize>,
+    before: Option<Page>,
+    undo: Vec<(usize, Page)>,
+    redo: Vec<(usize, Page)>,
+    dirty: bool,
+    confirm: Option<Action>,
+    closing: bool,
+    message: String,
+}
+fn config() -> PathBuf {
+    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_else(|| std::env::temp_dir().into()))
+        .join("SXournal")
+        .join("bindings.json")
+}
+const DEFAULTS: [Tool; 5] = [Pen, Erase, Select, Text, Highlight];
+impl Default for App {
+    fn default() -> Self {
+        Self {
+            book: Book::default(),
+            index: 0,
+            path: None,
+            source: None,
+            bindings: std::fs::read(config())
+                .ok()
+                .and_then(|b| serde_json::from_slice(&b).ok())
+                .unwrap_or(DEFAULTS),
+            settings: false,
+            color: 0,
+            marker: 6,
+            width: 2.5,
+            zoom: 1.,
+            pan: Vec2::ZERO,
+            texture: None,
+            cached: None,
+            drag: None,
+            editing: None,
+            focus: false,
+            selected: vec![],
+            before: None,
+            undo: vec![],
+            redo: vec![],
+            dirty: false,
+            confirm: None,
+            closing: false,
+            message: String::new(),
+        }
+    }
+}
+impl App {
+    fn page(&self) -> &Page {
+        &self.book.pages[self.index]
+    }
+    fn marks(&mut self) -> &mut Vec<Mark> {
+        &mut self.book.pages[self.index].marks
+    }
+    fn begin(&mut self) {
+        self.before = Some(self.page().clone())
+    }
+    fn finish(&mut self) {
+        self.drag = None;
+        if let Some(i) = self.editing.take()
+            && self.page().marks[i].text.trim().is_empty()
+        {
+            self.marks().remove(i);
+        }
+        if let Some(old) = self.before.take()
+            && &old != self.page()
+        {
+            self.undo.push((self.index, old));
+            if self.undo.len() > 100 {
+                self.undo.remove(0);
+            }
+            self.redo.clear();
+            self.dirty = true;
+            self.message.clear()
+        }
+    }
+    fn goto(&mut self, n: usize) {
+        self.finish();
+        self.selected.clear();
+        self.index = n;
+        self.pan = Vec2::ZERO;
+    }
+    fn history(&mut self, redo: bool) {
+        self.finish();
+        let entry = if redo {
+            self.redo.pop()
+        } else {
+            self.undo.pop()
+        };
+        if let Some((i, page)) = entry {
+            if self.index != i {
+                self.goto(i)
+            }
+            let old = std::mem::replace(&mut self.book.pages[i], page);
+            if redo {
+                self.undo.push((i, old))
+            } else {
+                self.redo.push((i, old))
+            }
+            self.selected.clear();
+            self.dirty = true;
+            self.message.clear()
+        }
+    }
+    fn remove_selected(&mut self) {
+        self.finish();
+        self.begin();
+        self.selected.sort_unstable();
+        while let Some(i) = self.selected.pop() {
+            self.marks().remove(i);
+        }
+        self.finish();
+    }
+    fn start(&mut self, tool: Tool, button: PointerButton, p: Pos2, tol: f32, shift: bool) {
+        self.finish();
+        self.begin();
+        let hit = self.page().marks.iter().rposition(|m| m.hit(p, tol));
+        if tool != Select {
+            self.selected.clear()
+        }
+        let mut box_select = false;
+        match tool {
+            Pan => {}
+            Erase => self.marks().retain(|m| !m.hit(p, tol)),
+            Select => {
+                if let Some(i) = hit {
+                    if shift && self.selected.contains(&i) {
+                        self.selected.retain(|x| *x != i)
+                    } else if !self.selected.contains(&i) {
+                        if !shift {
+                            self.selected.clear()
+                        }
+                        self.selected.push(i)
+                    }
+                } else {
+                    box_select = true;
+                    self.selected.clear()
+                }
+            }
+            _ => {
+                if tool == Text
+                    && let Some(i) = hit.filter(|i| self.page().marks[*i].tool == Text)
+                {
+                    self.editing = Some(i);
+                    self.focus = true;
+                    return;
+                }
+                let mark = Mark {
+                    tool,
+                    points: vec![p.into()],
+                    text: String::new(),
+                    extent: [0.; 2],
+                    color: COLORS[if tool == Highlight {
+                        self.marker
+                    } else {
+                        self.color
+                    }],
+                    width: match tool {
+                        Highlight => 18.,
+                        Text => 21.,
+                        _ => self.width,
+                    },
+                };
+                self.marks().push(mark);
+                if tool == Text {
+                    self.editing = Some(self.page().marks.len() - 1);
+                    self.focus = true;
+                    return;
+                }
+            }
+        }
+        self.drag = Some(Drag {
+            button,
+            tool,
+            start: p,
+            last: p,
+            box_select,
+        })
+    }
+    fn motion(&mut self, p: Pos2, tol: f32, snap: bool) {
+        let Some(d) = self.drag.as_mut() else { return };
+        let last = d.last;
+        let delta = p - last;
+        d.last = p;
+        match d.tool {
+            Pan => {}
+            Erase => {
+                let steps = (delta.length() / tol).ceil().clamp(1., 512.) as usize;
+                self.marks().retain(|m| {
+                    !(1..=steps).any(|i| m.hit(last + delta * (i as f32 / steps as f32), tol))
+                });
+            }
+            Select => {
+                if d.box_select {
+                    let r = Rect::from_two_pos(d.start, p);
+                    self.selected = self.book.pages[self.index]
+                        .marks
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, m)| r.intersects(m.bounds()))
+                        .map(|(i, _)| i)
+                        .collect();
+                } else {
+                    for &i in &self.selected {
+                        self.book.pages[self.index].marks[i].shift(delta)
+                    }
+                }
+            }
+            _ => {
+                if delta.length_sq() > 0.001 {
+                    self.marks().last_mut().unwrap().extend(p, snap)
+                }
+            }
+        }
+    }
+    fn save(&mut self, as_new: bool) -> bool {
+        self.finish();
+        let dest = if as_new { None } else { self.path.clone() }.or_else(|| {
+            rfd::FileDialog::new()
+                .add_filter("SXournal", &["sxournal"])
+                .set_file_name("Notebook.sxournal")
+                .save_file()
+        });
+        let Some(mut path) = dest else { return false };
+        if path.extension().is_none() {
+            path.set_extension("sxournal");
+        }
+        if !path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("sxournal"))
+        {
+            self.message = "Choose a .sxournal file".into();
+            return false;
+        }
+        match self.book.save(&path) {
+            Ok(()) => {
+                self.path = Some(path);
+                self.dirty = false;
+                self.message = "Notebook saved".into();
+                true
+            }
+            Err(e) => {
+                self.message = e.to_string();
+                false
+            }
+        }
+    }
+    fn export_pdf(&mut self) {
+        self.finish();
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("PDF", &["pdf"])
+            .set_file_name("Annotated.pdf")
+            .save_file()
+        {
+            if self.source.as_ref() == Some(&path)
+                || !path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+            {
+                self.message = "Choose a new PDF filename".into();
+                return;
+            }
+            self.message = match self.book.export().and_then(|b| write_file(&path, &b)) {
+                Ok(()) => "PDF exported".into(),
+                Err(e) => e.to_string(),
+            }
+        }
+    }
+    fn request(&mut self, action: Action, ctx: &Context) {
+        self.finish();
+        if self.dirty {
+            self.confirm = Some(action)
+        } else {
+            self.perform(action, ctx)
+        }
+    }
+    fn perform(&mut self, action: Action, ctx: &Context) {
+        self.confirm = None;
+        match action {
+            Action::Close => {
+                self.closing = true;
+                ctx.send_viewport_cmd(ViewportCommand::Close)
+            }
+            Action::New => {
+                *self = Self {
+                    bindings: self.bindings,
+                    ..Self::default()
+                }
+            }
+            Action::Open => {
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Notebook or PDF", &["sxournal", "pdf"])
+                    .pick_file()
+                {
+                    self.load(path)
+                }
+            }
+        }
+    }
+    fn load(&mut self, path: PathBuf) {
+        match Book::open(&path) {
+            Ok(book) => {
+                let pdf = path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+                *self = Self {
+                    book,
+                    bindings: self.bindings,
+                    path: (!pdf).then(|| path.clone()),
+                    source: pdf.then_some(path),
+                    ..Self::default()
+                }
+            }
+            Err(e) => self.message = format!("Open failed: {e}"),
+        }
+    }
+}
+fn main() -> eframe::Result<()> {
+    let path = std::env::args_os().nth(1);
+    eframe::run_native(
+        "SXournal",
+        eframe::NativeOptions {
+            viewport: ViewportBuilder::default()
+                .with_inner_size([1180., 850.])
+                .with_min_inner_size([840., 530.]),
+            ..Default::default()
+        },
+        Box::new(move |cc| {
+            cc.egui_ctx.set_visuals(Visuals::light());
+            cc.egui_ctx.style_mut(|s| {
+                s.spacing.button_padding = vec2(9., 6.);
+                s.visuals.selection.bg_fill = TEAL;
+                s.visuals.selection.stroke.color = Color32::WHITE;
+                s.visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(235, 240, 244);
+                s.visuals.override_text_color = Some(INK);
+            });
+            let mut app = App::default();
+            if let Some(p) = path {
+                app.load(p.into())
+            }
+            Ok(Box::new(app))
+        }),
+    )
+}
+#[cfg(test)]
+mod tests;

@@ -4,3 +4,21 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+eframe = {version="0.31", default-features=false, features=["default_fonts","glow","accesskit"]}
+serde = { version="1", features=["derive"] }
+serde_json="1"
+rfd="0.15"
+windows={version="0.61",features=["Data_Pdf","Storage_Streams","Foundation","Win32_System_WinRT"]}
+image={version="0.25",default-features=false,features=["png","jpeg","bmp"]}
+zip={version="2",default-features=false}
+pdf-writer="0.12"
+ab_glyph="0.2"
+epaint_default_fonts="0.31"
+tempfile="3"
+
+# Keep interactive drawing and PDF rendering responsive in local builds.
+[profile.dev.package.sxournal]
+opt-level = 2
+
+[profile.dev.package.image]
+opt-level = 2
