@@ -38,7 +38,14 @@ impl View {
         ((p - self.origin) / self.scale).to_pos2()
     }
 }
+#[derive(Clone, Copy, PartialEq)]
+enum Gesture {
+    Direct,
+    EraserHold { deadline: f64, target: usize },
+    TemporaryMove,
+}
 struct Drag {
+    gesture: Gesture,
     button: PointerButton,
     tool: Tool,
     start: Pos2,
@@ -144,6 +151,13 @@ impl App {
         self.before = Some(self.page().clone())
     }
     fn finish(&mut self) {
+        if self
+            .drag
+            .as_ref()
+            .is_some_and(|d| d.gesture == Gesture::TemporaryMove)
+        {
+            self.selected.clear();
+        }
         self.drag = None;
         if let Some(i) = self.editing.take()
             && self.page().marks[i].text.trim().is_empty()
@@ -260,6 +274,7 @@ impl App {
             }
         }
         self.drag = Some(Drag {
+            gesture: Gesture::Direct,
             button,
             tool,
             start: p,

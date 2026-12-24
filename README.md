@@ -52,7 +52,8 @@ Open **File → Mouse controls & shortcuts** to reassign any of the five mouse b
 | --- | --- |
 | Pen | Left drag |
 | Straight line | Hold L and left drag. Nearly horizontal lines snap automatically. Hold Shift to constrain to either axis. |
-| Erase whole annotations | Middle click or drag, or hold E and left drag |
+| Erase whole annotations | Click or drag immediately with the button assigned to Erase (middle by default), or hold E and left drag. |
+| Move one annotation temporarily | Hold the Erase button still on a mark for 400 ms. When the teal outline appears, drag the topmost mark and release to place it. The previous tool stays active. |
 | Move a mark or select a group | Back button drag, or hold S and left drag. Start on blank paper for a box. Shift toggles items. Delete removes the selection. |
 | Insert or edit text | T at the pointer or right mouse button. Enter adds a line. Esc finishes. |
 | Highlight | Forward mouse button or hold H and left drag. Select Highlight and open Ink to change its color. |

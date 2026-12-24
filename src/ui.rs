@@ -261,6 +261,7 @@ impl App {
                 ui.label("E   Erase     S   Select     H   Highlight     L   Line");
                 ui.label("Space   Pan     Shift   Snap line to axis");
                 ui.label("T   Type at pointer     Esc   Finish text");
+                ui.label("Hold the Erase button still for 0.4 s, then drag to move.");
                 ui.label("Shift + select   Toggle item     Delete   Remove");
                 ui.label("Ctrl + S   Save     Ctrl + Shift + S   Save as");
                 ui.label("Ctrl + Z / Y   Undo / redo     PgUp / PgDn   Page");
@@ -492,6 +493,60 @@ impl App {
         }
     }
 
+    fn eraser_press(&mut self, ctx: &Context, button: PointerButton, p: Pos2, tol: f32) {
+        self.finish();
+        let Some(target) = self.page().marks.iter().rposition(|m| m.hit(p, tol)) else {
+            self.start(Erase, button, p, tol, false);
+            return;
+        };
+        // Defer deletion until a quick release or drag resolves the gesture.
+        self.selected.clear();
+        self.begin();
+        self.drag = Some(Drag {
+            gesture: Gesture::EraserHold {
+                deadline: ctx.input(|i| i.time) + 0.4,
+                target,
+            },
+            button,
+            tool: Erase,
+            start: p,
+            last: p,
+            box_select: false,
+        });
+    }
+
+    fn check_eraser_hold(&mut self, ctx: &Context) {
+        let Some(d) = &mut self.drag else { return };
+        if let Gesture::EraserHold { deadline, target } = d.gesture {
+            let remaining = deadline - ctx.input(|i| i.time);
+            if remaining > 0. {
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(remaining));
+                return;
+            }
+            d.gesture = Gesture::TemporaryMove;
+            d.tool = Select;
+            self.selected.clear();
+            self.selected.push(target);
+        }
+        if d.gesture == Gesture::TemporaryMove {
+            ctx.set_cursor_icon(CursorIcon::Grabbing);
+        }
+    }
+
+    fn pointer_motion(&mut self, p: Pos2, tol: f32, snap: bool, released: bool) {
+        let Some(d) = &mut self.drag else { return };
+        if matches!(d.gesture, Gesture::EraserHold { .. }) {
+            // Allow four screen points of jitter independent of page zoom.
+            if !released && d.start.distance(p) <= tol * (4. / 6.) {
+                return;
+            }
+            d.gesture = Gesture::Direct;
+            let start = d.start;
+            self.marks().retain(|m| !m.hit(start, tol));
+        }
+        self.motion(p, tol, snap);
+    }
+
     fn input(&mut self, ctx: &Context, v: View, paper: Rect, hover: Option<Pos2>) {
         let tool = held(ctx).unwrap_or(self.bindings[0]);
         let tol = 6. / v.scale;
@@ -502,11 +557,14 @@ impl App {
                 Select => CursorIcon::Move,
                 _ => CursorIcon::Crosshair,
             });
-            if ctx.input(|i| i.key_pressed(Key::T) && !i.modifiers.command && !i.modifiers.alt) {
+            if self.drag.is_none()
+                && ctx.input(|i| i.key_pressed(Key::T) && !i.modifiers.command && !i.modifiers.alt)
+            {
                 self.start(Text, PointerButton::Primary, v.page(p), tol, false);
                 return;
             }
         }
+        self.check_eraser_hold(ctx);
         for ev in ctx.input(|i| i.events.clone()) {
             match ev {
                 Event::PointerButton {
@@ -525,7 +583,12 @@ impl App {
                     } else {
                         self.bindings[button as usize]
                     };
-                    self.start(t, button, v.page(pos), tol, modifiers.shift);
+                    if t == Erase && self.bindings[button as usize] == Erase {
+                        self.eraser_press(ctx, button, v.page(pos), tol);
+                        self.check_eraser_hold(ctx);
+                    } else {
+                        self.start(t, button, v.page(pos), tol, modifiers.shift);
+                    }
                     if self.editing.is_some() {
                         break;
                     }
@@ -540,10 +603,11 @@ impl App {
                             ctx.request_repaint();
                             break;
                         } else {
-                            self.motion(
+                            self.pointer_motion(
                                 v.page(paper.clamp(p)),
                                 tol,
                                 ctx.input(|i| i.modifiers.shift),
+                                false,
                             )
                         }
                     }
@@ -554,7 +618,7 @@ impl App {
                     pressed: false,
                     modifiers,
                 } if self.drag.as_ref().is_some_and(|d| d.button == button) => {
-                    self.motion(v.page(paper.clamp(pos)), tol, modifiers.shift);
+                    self.pointer_motion(v.page(paper.clamp(pos)), tol, modifiers.shift, true);
                     self.finish();
                 }
                 Event::WindowFocused(false) => self.finish(),
@@ -592,11 +656,9 @@ impl eframe::App for App {
             });
         self.dialogs(ctx);
         if !self.closing {
-            if self
-                .drag
-                .as_ref()
-                .is_some_and(|d| d.tool != Pan && !d.box_select)
-            {
+            if self.drag.as_ref().is_some_and(|d| {
+                d.tool != Pan && !d.box_select && !matches!(d.gesture, Gesture::EraserHold { .. })
+            }) {
                 self.recovery.pending = true;
             }
             self.autosave(ctx, std::time::Instant::now());
@@ -684,5 +746,86 @@ fn compact_toolbar_and_focus() {
         assert!(app.focus_mode);
         frame(&mut app, key(Key::Escape));
         assert!(!app.focus_mode);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn configured_eraser_hold_moves_only_the_top_mark() {
+    use PointerButton::*;
+    fn line(app: &mut App) {
+        app.start(Line, Primary, pos2(30., 60.), 5., false);
+        app.motion(pos2(130., 60.), 5., false);
+        app.finish();
+    }
+    for button in [Primary, Secondary, Middle, Extra1, Extra2] {
+        let mut app = App {
+            bindings: DEFAULTS,
+            ..App::default()
+        };
+        app.bindings.swap(Middle as usize, button as usize);
+        let bindings = app.bindings;
+        line(&mut app);
+        line(&mut app);
+        let ctx = Context::default();
+        let frame = |app: &mut App, time, events| {
+            let _ = ctx.run(
+                RawInput {
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    app.input(
+                        ctx,
+                        View {
+                            scale: 1.,
+                            origin: Pos2::ZERO,
+                        },
+                        Rect::EVERYTHING,
+                        None,
+                    );
+                },
+            );
+        };
+        let press = |pressed, x| Event::PointerButton {
+            button,
+            pressed,
+            pos: pos2(x, 60.),
+            modifiers: Modifiers::NONE,
+        };
+        frame(&mut app, 0., vec![press(true, 80.)]);
+        frame(&mut app, 0.39, vec![Event::PointerMoved(pos2(82., 60.))]);
+        assert!(app.selected.is_empty());
+        assert_eq!(app.page().marks.len(), 2);
+        frame(&mut app, 0.41, vec![]);
+        assert_eq!(app.selected, vec![1]);
+        frame(
+            &mut app,
+            0.5,
+            vec![Event::PointerMoved(pos2(150., 60.)), press(false, 160.)],
+        );
+        assert_eq!(app.page().marks[0].points[0], [30., 60.]);
+        assert_eq!(app.page().marks[1].points[0], [110., 60.]);
+        assert!(app.selected.is_empty());
+        assert_eq!(app.bindings, bindings);
+        app.history(false);
+        assert_eq!(app.page().marks[1].points[0], [30., 60.]);
+        frame(
+            &mut app,
+            1.,
+            vec![press(true, 80.), Event::WindowFocused(false)],
+        );
+        assert_eq!(app.page().marks.len(), 2);
+        frame(
+            &mut app,
+            2.,
+            vec![press(true, 80.), Event::PointerMoved(pos2(200., 60.))],
+        );
+        assert!(app.page().marks.is_empty());
+        frame(&mut app, 2.6, vec![press(false, 200.)]);
+        app.history(false);
+        frame(&mut app, 3., vec![press(true, 80.), press(false, 80.)]);
+        assert!(app.page().marks.is_empty());
     }
 }
