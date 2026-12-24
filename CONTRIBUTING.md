@@ -56,13 +56,20 @@ Run the checks for each affected platform. For documentation changes, check link
 
 For annotation changes, open a PDF, draw, erase, move, undo, save and reopen the notebook. For file format changes, reopen the same files on all affected platforms.
 
+## Maintain the changelog
+
+Update [Unreleased](CHANGELOG.md#unreleased) alongside each user-visible change. Group related commits by outcome, label affected platforms and use Added, Changed, Fixed, Removed and Upgrading as appropriate. Include migration steps and compatibility limits. Keep project-only changes separate.
+
+For a release or hotfix, review the diff since the previous tag and check the actual published assets for later additions. Move the pending entries under a heading such as `## v0.2.0 — YYYY-MM-DD` using the actual release date in UTC. Add the permanent GitHub release link, restore a fresh `## Unreleased` above it and update the comparison link to start at the new tag. Keep older sections intact.
+
 ## Release from dev
 
-1. Prepare version numbers and release notes on `dev`. Review the changes since the last tag.
+1. Prepare version numbers and finalize the changelog on `dev` as described above.
 2. Open a pull request from `dev` into `main`. Test the release candidate on all supported platforms. Send fixes through `dev` and repeat affected checks.
 3. Merge with a merge commit to preserve the shared history. Tag the resulting `main` commit with a new version such as `v0.1.1`. Build packages from that tag.
-4. Publish the installers, checksums and notes on GitHub. Download each package and compare its checksum with the local build.
-5. Bring `main` back into `dev` using the sync procedure below.
+4. Copy the complete dated section from the tag's changelog into the GitHub release notes. Publish the installers, checksums and notes on GitHub. Verify the published notes match the section. Download each package and compare its checksum with the local build.
+5. Use the published release's `html_url` as the **What's new** link in the [planned update prompt](https://github.com/samuelxs/SXournal/issues/5). Verify it opens the notes for the offered version even after a newer release ships.
+6. Bring `main` back into `dev` using the sync procedure below.
 
 ## Hotfixes and branch sync
 

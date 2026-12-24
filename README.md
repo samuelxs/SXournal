@@ -4,7 +4,7 @@
 
 **Annotate PDFs without losing your place.** Draw an underline, erase a slip, type a question in the margin, then keep drawing. Your mouse buttons or S Pen let you switch tasks right where you’re working.
 
-[Download v0.1.0](https://github.com/samuelxs/SXournal/releases/tag/v0.1.0) · [Quick start](#try-it-in-a-minute) · [Android guide](android/README.md) · [MIT license](LICENSE)
+[Download v0.1.0](https://github.com/samuelxs/SXournal/releases/tag/v0.1.0) · [Changelog](CHANGELOG.md) · [Quick start](#try-it-in-a-minute) · [Android guide](android/README.md) · [MIT license](LICENSE)
 
 ![Illustrated example of a PDF with a yellow highlight, red underline, green check mark and blue margin note](docs/annotation.svg)
 
