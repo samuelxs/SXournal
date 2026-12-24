@@ -1,6 +1,10 @@
 # SXournal 0.1.0
 
-A Windows and Linux notebook for marking up PDFs and blank pages. All document processing is local.
+A Windows, Linux and Android notebook for marking up PDFs and blank pages. All document processing is local.
+
+## Android 11 and later
+
+Install the signed APK from the [v0.1.0 release](https://github.com/samuelxs/SXournal/releases/tag/v0.1.0). With the S Pen button pressed, drag immediately to erase or hold still until the outline appears, then drag to move. To type, long-press without the button, lift the pen and tap **Show keyboard** with a finger. See the [Android guide](android/README.md) for file support, builds and tests.
 
 ## Windows x64
 
