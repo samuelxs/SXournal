@@ -33,11 +33,20 @@ bash packaging/ubuntu/build.sh
 
 The package is written to `target/dist`. On Ubuntu with a graphical display, run `sxournal --check-render /usr/share/doc/shared-mime-info/shared-mime-info-spec.pdf` to check a known nonblank PDF. The diagnostic reports pixel counts and closes the test window.
 
+## Desktop workspace on dev
+
+The compact interface is on the development branch. The published 0.1.0 installers still have the earlier layout.
+
+- **File** contains notebook commands, PDF export and mouse controls.
+- Choose a drawing tool directly, then use **Ink** for color and line width. The stroke beside it previews the current ink.
+- Click the **page count** to add a page, zoom or reset the view.
+- Click **Focus** or press **F11** to hide the toolbar. Mouse bindings and shortcuts still work. Press **F11** to bring it back.
+
 ## First minute
 
 Open a PDF or use the blank sheet. Hold L and drag the left button under a sentence. Release L, middle-click that line to erase it, and press Ctrl+Z to restore it. Point at the margin and press T to type a note. Press Esc, then drag the note with the back button. The left button is still a pen.
 
-Open **Controls** to reassign any of the five mouse buttons. Choose **Apply** to remember the assignments in `%APPDATA%\SXournal\bindings.json`. A toolbar choice changes the left button for this session. Mouse drivers may intercept the side buttons.
+Open **File → Mouse controls & shortcuts** to reassign any of the five mouse buttons. Choose **Apply** to remember the assignments. A toolbar choice changes the left button for this session. Mouse drivers may intercept the side buttons.
 
 | Action | Default input |
 | --- | --- |
@@ -46,7 +55,7 @@ Open **Controls** to reassign any of the five mouse buttons. Choose **Apply** to
 | Erase whole annotations | Middle click or drag, or hold E and left drag |
 | Move a mark or select a group | Back button drag, or hold S and left drag. Start on blank paper for a box. Shift toggles items. Delete removes the selection. |
 | Insert or edit text | T at the pointer or right mouse button. Enter adds a line. Esc finishes. |
-| Highlight | Forward mouse button or hold H and left drag. Select Highlight on the toolbar to change its color. |
+| Highlight | Forward mouse button or hold H and left drag. Select Highlight and open Ink to change its color. |
 | Pan and zoom | Space and left drag, wheel to scroll, Ctrl+wheel to zoom. Click the percentage to reset. |
 | Navigate | Page Up and Page Down. + Page appends a blank sheet. |
 | Undo and redo annotations | Ctrl+Z and Ctrl+Y. History covers up to 100 gestures. |

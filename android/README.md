@@ -1,8 +1,10 @@
-# SXournal Android 0.1.0
+# SXournal Android
 
 This is a native Android client targeting Android 15 (API 35), with Android 11 as the minimum. It uses Android Canvas and PdfRenderer, with no native ABI dependency. It is a separate client for the desktop application's linked Xournal format.
 
 ## Quick start
+
+On `dev`, **More** contains file commands, **Add page**, help and **Focus mode**. Focus hides the top row while keeping all six annotation tools and S Pen gestures available. Tap **More → Show toolbar** to restore page navigation, color, undo, redo and save. The dot beside Save or More indicates unsaved edits. The published 0.1.0 APK uses the previous three-row layout.
 
 - **Pen** draws. Select **Line** for straight underlines and **Mark** for highlighting. Tap **Color** at the top to change the current drawing tool. Each remembers its own color. Pen and Line share a width setting.
 - **Text color** swatches appear in the editor. Choose a swatch and tap **Done** to apply it to new or existing text. Tap **Show keyboard** with your finger to open the system keyboard. Hold that button to open the Android input method picker.
@@ -10,7 +12,7 @@ This is a native Android client targeting Android 15 (API 35), with Android 11 a
 - **Hold the tip still** at the desired insertion point, then lift the pen to open the editor. Tap **Show keyboard** with your finger. A hold on an existing note edits it. Tap **Done** to return to ink. The **Text** button opens the keyboard directly near the last stroke. SXournal disables automatic Android handwriting on this field where the OS supports it. The keyboard app and Samsung system settings may also affect input.
 - Select **Move** to drag an annotation. Pinch and pan with two fingers. Tap the page count to fit the sheet. Undo and redo history is for the active page and resets on navigation.
 - **Open** accepts an unencrypted PDF or an SXournal-compatible linked .xoj. When asked, select its original PDF. Android grants access to the individual file you select. The client remembers previously granted PDFs by hash. A different hash requires confirmation.
-- **Save** uses the system file creator to write an editable .xoj. It can create a numbered copy if a name is already in use. Keep the source PDF. The three-dot menu exports a flattened PDF. Desktop .sxournal archives are not supported in this release.
+- **Save** uses the system file creator to write an editable .xoj. It can create a numbered copy if a name is already in use. Keep the source PDF. **More → Export flattened PDF** creates a copy for sharing. Desktop .sxournal archives are not supported.
 - The app saves one local recovery draft for completed edits every ten seconds and when backgrounded. An open text dialog is not saved until Done. Save before uninstalling, since uninstall removes private data.
 
 ## Build

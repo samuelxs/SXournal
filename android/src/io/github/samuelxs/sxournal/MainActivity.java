@@ -37,7 +37,8 @@ public final class MainActivity extends Activity {
     Sheet sheet;
     int index,lastInk=PEN,revision,backed;
     boolean dirty,busy,restoring;
-    TextView title,position,back,forward;
+    LinearLayout top;
+    TextView saveButton,position,back,forward,more;
     AlertDialog editor;
     EditText field;
     String name="Untitled",pendingName;
@@ -74,22 +75,18 @@ public final class MainActivity extends Activity {
             Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             v.setPadding(i.left,i.top,i.right,i.bottom);return in;
         });
-        LinearLayout top=row(root,52);
-        action(top,"Open",1,()->safe(this::open));
-        title=action(top,"SXournal",1.75f,this::menu);
-        colorButton=action(top,"Color",1.35f,this::palette);
-        title.setTextColor(TEAL);
-        action(top,"Save",1,this::saveAs).setTextColor(TEAL);
-        action(top,"•••",.85f,this::menu).setContentDescription("More options");
+        top=row(root,52);
+        back=action(top,"Undo",1,()->history(undo,redo));
+        forward=action(top,"Redo",1,()->history(redo,undo));
+        action(top,"‹",1,()->go(index-1)).setContentDescription("Previous page");
+        position=action(top,"1 / 1",1.2f,()->sheet.reset());
+        position.setContentDescription("Page number. Tap to fit width");
+        action(top,"›",1,()->go(index+1)).setContentDescription("Next page");
+        colorButton=action(top,"Color",1.25f,this::palette);
+        saveButton=action(top,"Save",1,this::saveAs);
+        saveButton.setTextColor(TEAL);
         sheet=new Sheet(this);root.addView(sheet,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout nav=row(root,50);
-        back=action(nav,"Undo",1.1f,()->history(undo,redo));
-        forward=action(nav,"Redo",1.1f,()->history(redo,undo));
-        action(nav,"‹",.9f,()->go(index-1)).setContentDescription("Previous page");
-        position=action(nav,"1 / 1",1.3f,()->sheet.reset());
-        action(nav,"›",.9f,()->go(index+1)).setContentDescription("Next page");
-        action(nav,"+ Page",1.25f,()->{book.pages.add(new Page());change();go(book.pages.size()-1);});
-        LinearLayout tools=row(root,56);
+        LinearLayout tools=row(root,52);
         for(int i=0;i<labels.length;i++){
             final int t=i;
             buttons[i]=action(tools,labels[i],1,()->{
@@ -98,6 +95,8 @@ public final class MainActivity extends Activity {
                 else choose(t);
             });
         }
+        more=action(tools,"More",1,this::menu);
+        more.setTextColor(TEAL);
         buttons[TEXT].setContentDescription("Open keyboard");
         buttons[HIGHLIGHT].setContentDescription("Highlight");
         setContentView(root);
@@ -109,8 +108,9 @@ public final class MainActivity extends Activity {
         else if(start!=null&&"content".equals(start.getScheme()))load(start);
     }
     void refresh(){
-        String label=name.length()>24?name.substring(0,21)+"…":name;
-        title.setText(busy?"Working…":(dirty?"• ":"")+label);
+        saveButton.setText(dirty?"• Save":"Save");
+        more.setText(busy?"…":dirty&&top.getVisibility()==View.GONE?"• More":"More");
+        more.setContentDescription("More options for "+name+(dirty?", unsaved changes":""));
         position.setText((index+1)+" / "+book.pages.size());
         back.setAlpha(undo.isEmpty()?.35f:1);forward.setAlpha(redo.isEmpty()?.35f:1);
         sheet.invalidate();
@@ -180,16 +180,26 @@ public final class MainActivity extends Activity {
         }
         dialog.show();
     }
+    void toggleFocus(){
+        top.setVisibility(top.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
+        refresh();
+    }
     void menu(){
-        new AlertDialog.Builder(this).setTitle("SXournal")
-        .setItems(new String[]{"New notebook","Open PDF or .xoj","Ink and width","Fit page width","Export flattened PDF","Touch and pen help"},(d,i)->{
+        boolean compact=top.getVisibility()==View.GONE;
+        new AlertDialog.Builder(this).setTitle(name+(dirty?" • Unsaved":""))
+        .setItems(new String[]{compact?"Show toolbar":"Focus mode · hide top toolbar",
+            "Open PDF or .xoj","Save","Add page","New notebook","Ink and width","Fit page width",
+            "Export flattened PDF","Touch and pen help"},(d,i)->{
             switch(i){
-                case 0:safe(()->{Notebook b=new Notebook();b.pages.add(new Page());replace(b,null,"Untitled",false);});break;
+                case 0:toggleFocus();break;
                 case 1:safe(this::open);break;
-                case 2:palette();break;
-                case 3:sheet.reset();break;
-                case 4:create(EXPORT,"application/pdf","Annotated.pdf");break;
-                case 5:new AlertDialog.Builder(this).setTitle("Quick controls")
+                case 2:saveAs();break;
+                case 3:book.pages.add(new Page());change();go(book.pages.size()-1);break;
+                case 4:safe(()->{Notebook b=new Notebook();b.pages.add(new Page());replace(b,null,"Untitled",false);});break;
+                case 5:palette();break;
+                case 6:sheet.reset();break;
+                case 7:create(EXPORT,"application/pdf","Annotated.pdf");break;
+                case 8:new AlertDialog.Builder(this).setTitle("Quick controls")
                     .setMessage("With the pen button pressed, tap or drag immediately to erase. Hold still until the outline appears, then drag to move. Long-press and lift, then tap Show keyboard with your finger. Tap Text to open the keyboard without a pen.\n\nPinch or drag with two fingers to navigate. Tap Move and drag a note, or tap it to edit. Erase returns to ink after one gesture. Tap the selected pen to change color.\n\nSave creates editable .xoj annotations. Keep the original PDF to reopen them.").setPositiveButton("OK",null).show();break;
             }
         }).show();

@@ -58,6 +58,7 @@ struct App {
     path: Option<PathBuf>,
     bindings: [Tool; 5],
     settings: bool,
+    focus_mode: bool,
     color: usize,
     marker: usize,
     width: f32,
@@ -110,6 +111,7 @@ impl Default for App {
                 .and_then(|b| serde_json::from_slice(&b).ok())
                 .unwrap_or(DEFAULTS),
             settings: false,
+            focus_mode: false,
             color: 0,
             marker: 6,
             width: 2.5,

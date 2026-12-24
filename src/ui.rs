@@ -47,64 +47,71 @@ impl App {
             },
             name
         );
+        let hint = if self.focus_mode {
+            "  ·  F11 to show toolbar"
+        } else {
+            ""
+        };
+        ctx.send_viewport_cmd(ViewportCommand::Title(format!("{title} — SXournal{hint}")));
+        if !self.recovery.error.is_empty() || !self.message.is_empty() {
+            TopBottomPanel::bottom("status").show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    if self.recovery.error.is_empty() {
+                        if ui.small_button("Dismiss").clicked() {
+                            self.message.clear();
+                        }
+                        ui.label(&self.message);
+                    } else {
+                        ui.colored_label(Color32::DARK_RED, &self.recovery.error);
+                    }
+                });
+            });
+        }
+        if self.focus_mode {
+            return;
+        }
         TopBottomPanel::top("menu")
             .frame(
                 Frame::new()
                     .fill(Color32::WHITE)
-                    .inner_margin(Margin::symmetric(14, 9)),
+                    .inner_margin(Margin::symmetric(10, 6)),
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("SXournal").size(22.).strong().color(TEAL));
-                    ui.separator();
-                    if ui.button("New").clicked() {
-                        self.request(Action::New, ctx)
-                    }
-                    if ui
-                        .button("Open")
-                        .on_hover_text("PDF, .xoj or .sxournal   Ctrl+O")
-                        .clicked()
-                    {
-                        self.request(Action::Open, ctx)
-                    }
-                    if ui
-                        .button("Save")
-                        .on_hover_text("Ctrl+S   ·   Save as  Ctrl+Shift+S")
-                        .clicked()
-                    {
-                        self.save(false);
-                    }
-                    if ui
-                        .button("Export PDF")
-                        .on_hover_text("Save flattened pages for sharing")
-                        .clicked()
-                    {
-                        self.export_pdf()
-                    }
-                    ui.separator();
-                    if ui
-                        .add_enabled(!self.undo.is_empty(), Button::new("Undo"))
-                        .clicked()
-                    {
-                        self.history(false)
-                    }
-                    if ui
-                        .add_enabled(!self.redo.is_empty(), Button::new("Redo"))
-                        .clicked()
-                    {
-                        self.history(true)
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("Controls").clicked() {
+                    ui.spacing_mut().item_spacing.x = 4.;
+                    ui.spacing_mut().button_padding = vec2(7., 6.);
+                    ui.menu_button(RichText::new("File").strong().color(TEAL), |ui| {
+                        ui.set_min_width(170.);
+                        ui.label(RichText::new(&title).strong());
+                        ui.separator();
+                        if ui.button("New    Ctrl+N").clicked() {
+                            ui.close_menu();
+                            self.request(Action::New, ctx);
+                        }
+                        if ui.button("Open    Ctrl+O").clicked() {
+                            ui.close_menu();
+                            self.request(Action::Open, ctx);
+                        }
+                        if ui.button("Save    Ctrl+S").clicked() {
+                            ui.close_menu();
+                            self.save(false);
+                        }
+                        if ui.button("Save as    Ctrl+Shift+S").clicked() {
+                            ui.close_menu();
+                            self.save(true);
+                        }
+                        if ui.button("Export PDF").clicked() {
+                            ui.close_menu();
+                            self.export_pdf();
+                        }
+                        ui.separator();
+                        if ui.button("Mouse controls & shortcuts").clicked() {
+                            ui.close_menu();
                             self.finish();
                             self.settings = true;
                         }
-                        ui.add(Label::new(RichText::new(title).color(INK)).truncate());
                     });
-                });
-                ui.add_space(6.);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 5.;
+                    ui.separator();
                     for t in TOOLS {
                         if choice(ui, &format!("{t:?}"), self.bindings[0] == t) {
                             self.finish();
@@ -112,50 +119,114 @@ impl App {
                             self.selected.clear();
                         }
                     }
-                    ui.separator();
                     let index = if self.bindings[0] == Highlight {
                         &mut self.marker
                     } else {
                         &mut self.color
                     };
-                    for (i, c) in COLORS.iter().enumerate() {
-                        let (r, res) = ui.allocate_exact_size(Vec2::splat(21.), Sense::click());
-                        if res.clicked() {
-                            *index = i
-                        }
-                        if i == *index {
-                            ui.painter()
-                                .circle_stroke(r.center(), 10., Stroke::new(1.5_f32, INK));
-                        }
-                        ui.painter().circle_filled(r.center(), 7.4, rgb(*c));
-                    }
-                    ui.separator();
-                    ui.spacing_mut().slider_width = 66.;
-                    ui.add(Slider::new(&mut self.width, 1.0..=9.).show_value(false))
-                        .on_hover_text("Pen and line width");
-                    let (r, _) = ui.allocate_exact_size(vec2(24., 20.), Sense::hover());
+                    ui.menu_button("Ink", |ui| {
+                        ui.label(if self.bindings[0] == Highlight {
+                            "Highlight color"
+                        } else {
+                            "Pen, line and text color"
+                        });
+                        ui.horizontal(|ui| {
+                            for (i, c) in COLORS.iter().enumerate() {
+                                let (r, res) =
+                                    ui.allocate_exact_size(Vec2::splat(24.), Sense::click());
+                                if res.clicked() {
+                                    *index = i;
+                                    ui.close_menu();
+                                }
+                                if i == *index {
+                                    ui.painter().circle_stroke(
+                                        r.center(),
+                                        11.,
+                                        Stroke::new(1.5_f32, INK),
+                                    );
+                                }
+                                ui.painter().circle_filled(r.center(), 8., rgb(*c));
+                            }
+                        });
+                        ui.label("Pen and line width");
+                        ui.add(Slider::new(&mut self.width, 1.0..=9.));
+                    });
+                    let (r, _) = ui.allocate_exact_size(vec2(18., 20.), Sense::hover());
                     ui.painter().line_segment(
                         [r.left_center(), r.right_center()],
-                        Stroke::new(self.width, rgb(COLORS[self.color])),
+                        Stroke::new(self.width, rgb(COLORS[*index])),
                     );
+                    ui.separator();
+                    if ui
+                        .add_enabled(!self.undo.is_empty(), Button::new("Undo"))
+                        .clicked()
+                    {
+                        self.history(false);
+                    }
+                    if ui
+                        .add_enabled(!self.redo.is_empty(), Button::new("Redo"))
+                        .clicked()
+                    {
+                        self.history(true);
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui
+                            .button("Focus")
+                            .on_hover_text("Hide toolbar · F11 or Esc to restore")
+                            .clicked()
+                        {
+                            self.focus_mode = true;
+                        }
+                        ui.separator();
+                        if ui
+                            .add_enabled(self.index + 1 < self.book.pages.len(), Button::new(">"))
+                            .on_hover_text("Next page")
+                            .clicked()
+                        {
+                            self.goto(self.index + 1);
+                        }
+                        ui.menu_button(
+                            format!("{} / {}", self.index + 1, self.book.pages.len()),
+                            |ui| {
+                                if ui.button("+ Page").clicked() {
+                                    ui.close_menu();
+                                    self.book.pages.push(Page::default());
+                                    self.goto(self.book.pages.len() - 1);
+                                    self.dirty = true;
+                                    self.recovery.pending = true;
+                                    self.message.clear();
+                                }
+                                ui.label("Zoom");
+                                ui.horizontal(|ui| {
+                                    if ui.button("−").clicked() {
+                                        self.zoom = (self.zoom / 1.2).max(0.3);
+                                    }
+                                    if ui
+                                        .button(format!("{:.0}%", self.zoom * 100.))
+                                        .on_hover_text("Reset view")
+                                        .clicked()
+                                    {
+                                        self.zoom = 1.;
+                                        self.pan = Vec2::ZERO;
+                                    }
+                                    if ui.button("+").clicked() {
+                                        self.zoom = (self.zoom * 1.2).min(5.);
+                                    }
+                                });
+                            },
+                        )
+                        .response
+                        .on_hover_text("Add page or adjust zoom");
+                        if ui
+                            .add_enabled(self.index > 0, Button::new("<"))
+                            .on_hover_text("Previous page")
+                            .clicked()
+                        {
+                            self.goto(self.index - 1);
+                        }
+                    });
                 });
             });
-        TopBottomPanel::bottom("nav").frame(Frame::new().fill(Color32::WHITE).inner_margin(Margin::symmetric(12,7))).show(ctx,|ui|{
- ui.horizontal(|ui|{
- if ui.add_enabled(self.index>0,Button::new("<")).clicked(){self.goto(self.index-1)}
- ui.strong(format!("{} / {}",self.index+1,self.book.pages.len()));
- if ui.add_enabled(self.index+1<self.book.pages.len(),Button::new(">")).clicked(){self.goto(self.index+1)}
- if ui.button("+ Page").clicked(){self.book.pages.push(Page::default());self.goto(self.book.pages.len()-1);self.dirty=true;self.recovery.pending=true;self.message.clear();}
- ui.separator();
- if ui.button("−").clicked(){self.zoom=(self.zoom/1.2).max(0.3)}
- if ui.button(format!("{:.0}%",self.zoom*100.)).on_hover_text("Reset view").clicked(){self.zoom=1.;self.pan=Vec2::ZERO;}
- if ui.button("+").clicked(){self.zoom=(self.zoom*1.2).min(5.)}
- ui.separator();
- let msg=if !self.recovery.error.is_empty(){self.recovery.error.clone()}else if !self.message.is_empty(){self.message.clone()}else if self.editing.is_some(){"Esc to finish typing   •   Enter for new line".into()}else{
- format!("Right: {:?}    Middle: {:?}    T: Text    Space: Pan    Ctrl+wheel: Zoom",self.bindings[1],self.bindings[2])};
- ui.add(Label::new(RichText::new(&msg).color(TEAL)).truncate()).on_hover_text(msg);
- });
- });
     }
     fn dialogs(&mut self, ctx: &Context) {
         if self.settings {
@@ -233,7 +304,15 @@ impl App {
     }
     pub(super) fn keys(&mut self, ctx: &Context) {
         let key = |k| ctx.input(|i| i.key_pressed(k));
-        if ctx.input(|i| i.modifiers.command) {
+        if key(Key::F11) && self.drag.is_none() {
+            self.focus_mode = !self.focus_mode;
+        } else if key(Key::Escape)
+            && self.focus_mode
+            && self.editing.is_none()
+            && self.selected.is_empty()
+        {
+            self.focus_mode = false;
+        } else if ctx.input(|i| i.modifiers.command) {
             if key(Key::S) {
                 self.save(ctx.input(|i| i.modifiers.shift));
             } else if key(Key::O) {
@@ -271,7 +350,7 @@ impl App {
         let anchor = pos2(area.center().x, area.top() + 22.);
         let hover = ctx
             .input(|i| i.pointer.hover_pos())
-            .filter(|p| area.contains(*p));
+            .filter(|p| area.contains(*p) && ctx.layer_id_at(*p) == Some(ui.layer_id()));
         if enabled
             && self.drag.is_none()
             && let Some(p) = hover
@@ -435,7 +514,12 @@ impl App {
                     button,
                     pressed: true,
                     modifiers,
-                } if self.drag.is_none() && paper.contains(pos) => {
+                } if self.drag.is_none()
+                    && paper.contains(pos)
+                    && ctx
+                        .layer_id_at(pos)
+                        .is_none_or(|layer| layer.order == Order::Background) =>
+                {
                     let t = if button == PointerButton::Primary {
                         tool
                     } else {
@@ -517,5 +601,88 @@ impl eframe::App for App {
             }
             self.autosave(ctx, std::time::Instant::now());
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn compact_toolbar_and_focus() {
+    for width in [840., 1180.] {
+        let mut app = App::default();
+        let ctx = Context::default();
+        ctx.style_mut(|s| s.spacing.button_padding = vec2(9., 6.));
+        let frame = |app: &mut App, events: Vec<Event>| {
+            ctx.run(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 850.))),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    app.keys(ctx);
+                    app.bars(ctx);
+                    let height = ctx.available_rect().height();
+                    if app.focus_mode {
+                        assert_eq!(height, 850.);
+                    } else {
+                        assert!(height >= 810.);
+                    }
+                    CentralPanel::default().show(ctx, |ui| app.canvas(ui, true));
+                },
+            )
+        };
+        let output = frame(&mut app, vec![]);
+        let label = |name: &str| {
+            output
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    Shape::Text(t) if t.galley.text() == name => Some(t.visual_bounding_rect()),
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("Missing {name}"))
+        };
+        assert!(label("Redo").right() < label("<").left());
+        assert!(label("Focus").right() <= width);
+        for tool in TOOLS {
+            label(&format!("{tool:?}"));
+        }
+        let click = |app: &mut App, pos: Pos2| {
+            for pressed in [true, false] {
+                frame(
+                    app,
+                    vec![
+                        Event::PointerMoved(pos),
+                        Event::PointerButton {
+                            pos,
+                            button: PointerButton::Primary,
+                            pressed,
+                            modifiers: Modifiers::NONE,
+                        },
+                    ],
+                );
+            }
+        };
+        click(&mut app, label("Line").center());
+        assert_eq!(app.bindings[0], Line);
+        click(&mut app, label("Ink").center());
+        frame(&mut app, vec![]);
+        let popup = pos2(label("Ink").left() + 45., 80.);
+        assert_eq!(ctx.layer_id_at(popup).unwrap().order, Order::Foreground);
+        click(&mut app, popup);
+        assert!(app.page().marks.is_empty());
+        let key = |key| {
+            vec![Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }]
+        };
+        frame(&mut app, key(Key::F11));
+        assert!(app.focus_mode);
+        frame(&mut app, key(Key::Escape));
+        assert!(!app.focus_mode);
     }
 }
