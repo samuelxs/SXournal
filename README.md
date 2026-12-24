@@ -1,25 +1,79 @@
-# SXournal 0.1.0
+<img align="right" src="packaging/ubuntu/sxournal.svg" width="76" alt="SXournal icon">
 
-A Windows, Linux and Android notebook for marking up PDFs and blank pages. All document processing is local.
+# SXournal
 
-For development, start from `dev` and target it with pull requests. See the [shared Rust core](CONTRIBUTING.md#shared-rust-core) for the desktop and Android architecture and the [contribution workflow](CONTRIBUTING.md) for testing, releases and hotfixes.
+**Annotate PDFs without losing your place.** Draw an underline, erase a slip, type a question in the margin, then keep drawing. Your mouse buttons or S Pen let you switch tasks right where you’re working.
 
-## Android 11 and later
+[Download v0.1.0](https://github.com/samuelxs/SXournal/releases/tag/v0.1.0) · [Quick start](#try-it-in-a-minute) · [Android guide](android/README.md) · [MIT license](LICENSE)
 
-Install the signed APK from the [v0.1.0 release](https://github.com/samuelxs/SXournal/releases/tag/v0.1.0). With the S Pen button pressed, drag immediately to erase or hold still until the outline appears, then drag to move. To type, long-press without the button, lift the pen and tap **Show keyboard** with a finger. See the [Android guide](android/README.md) for file support, builds and tests.
+![Illustrated example of a PDF with a yellow highlight, red underline, green check mark and blue margin note](docs/annotation.svg)
 
-## Windows x64
+## Get SXournal
 
-Run the SXournal MSI and open SXournal from the Start menu. To build the MSI from source, see [Windows development](#windows-development). Both Windows and Ubuntu use the same Cargo project. Generated installers are local build outputs in `target/dist`.
+| Platform | Download | Install |
+| --- | --- | --- |
+| Windows x64 | [Windows installer](https://github.com/samuelxs/SXournal/releases/download/v0.1.0/SXournal-0.1.0-x64.msi) | Run the MSI, then open SXournal from Start. This release is unsigned. |
+| Ubuntu 24.04 LTS amd64 | [Ubuntu package](https://github.com/samuelxs/SXournal/releases/download/v0.1.0/sxournal_0.1.0-1_amd64.deb) | In the download folder, run `sudo apt install ./sxournal_0.1.0-1_amd64.deb`. |
+| Android 11+ | [Android APK](https://github.com/samuelxs/SXournal/releases/download/v0.1.0/SXournal-0.1.0.apk) | Open the APK on your device. See the [S Pen gestures](android/README.md#quick-start). |
 
-## Ubuntu 24.04 LTS (amd64)
+These are direct GitHub downloads. The [release notes](https://github.com/samuelxs/SXournal/releases/tag/v0.1.0) include SHA-256 checksums.
 
-Install from the directory containing the package.
+## Try it in a minute
 
-```sh
-sudo apt install ./sxournal_0.1.0-1_amd64.deb
-sxournal
-```
+**With a mouse**, open a paper and hold **L** while dragging under a sentence. Middle-click the line to erase it, then press **Ctrl+Z** to bring it back. Right-click in the margin, type a note and press **Esc**. Your left button is still a pen.
+
+**With an S Pen**, hold the side button and tap to erase. To move a note, hold the button and rest the tip on the note until a teal outline appears. Drag and lift to place it. To type, long-press without the button, lift the pen and tap **Show keyboard** with a finger.
+
+### Desktop controls
+
+Change any of the five mouse assignments in **Controls**. The keyboard alternatives also work with a two-button mouse.
+
+| Action | Default mouse button | Keyboard alternative |
+| --- | --- | --- |
+| Draw | Left drag | Hold **L** and drag for a straight line |
+| Type | Right click | **T** at the pointer, **Esc** to finish |
+| Erase a whole mark | Middle click or drag | **E** + left drag |
+| Select or move | Back button | **S** + left drag |
+| Highlight | Forward button | **H** + left drag |
+
+Drag from blank paper with Select to move a group. **Shift** toggles individual marks and **Delete** removes the selection. Hold **Space** to pan, use **Ctrl+wheel** to zoom and press **Page Up / Page Down** to turn pages.
+
+## Keep your notes editable
+
+Start with a PDF or a blank notebook. SXournal processes documents locally and keeps recovery copies of unsaved work. You can use it offline without an account.
+
+| Goal | What to save |
+| --- | --- |
+| Continue on another device | Save a linked **.xoj** and transfer it with the original PDF. SXournal checks the PDF by content. Desktop can find a renamed copy in the same folder. Android may ask you to select the PDF. |
+| Keep everything in one desktop file | Save a **.sxournal** notebook. It includes the original PDF and editable annotations. Android uses linked .xoj files. |
+| Share a finished copy | **Export PDF** to a new filename. The pages are flattened into images, so keep the editable notebook for later changes. |
+
+Use unencrypted PDFs. SXournal supports its own subset of Xournal files. Older notebooks with attached PDF backgrounds are unsupported.
+
+## Desktop workspace on dev
+
+The compact interface is on the development branch. The published 0.1.0 installers still have the earlier layout.
+
+- **File** contains notebook commands, PDF export and mouse controls.
+- Hover over the floating **dot** or **A** and scroll to cycle colors. **Ctrl+wheel** over the dot changes stroke width. Pen and Line share a width setting, while Highlight has its own. Each tool remembers its own color. Click the dot for swatches and a width slider.
+- For text, click the colored **A** for colors, size presets and **− / +**. Hover over the **A** and use **Ctrl+wheel** to resize text one point per notch. Changes preview immediately. Press Esc to finish, then Ctrl+Z to undo that edit. New notes use the last size and color chosen in this session.
+- Drag the dot or **A** itself to reposition it, including in Focus mode. **Ctrl+wheel** over the page still zooms.
+- Click the **page count** to add a page, zoom or reset the view.
+- Click **Focus** or press **F11** to hide the toolbar. Mouse bindings and shortcuts still work. Press **F11** to bring it back.
+
+- Hold the configured **Erase** button still on a mark for 400 ms. When the teal outline appears, drag to move the mark. Release to return to your previous tool.
+- Hold **Ctrl** while drawing with Pen to make a straight line. Release the mouse button to place it. Hold Shift to constrain it to either axis.
+
+See the [shared Rust core](CONTRIBUTING.md#shared-rust-core) for how the desktop and Android apps share notebook logic.
+
+## Build and contribute
+
+[Report a problem or suggest a feature](https://github.com/samuelxs/SXournal/issues). Include your platform, app version and steps to reproduce. Use a sample notebook if the original contains private information.
+
+<details>
+<summary>Desktop build and installation details</summary>
+
+### Ubuntu
 
 The app also appears in the desktop application menu. To open a file, run `sxournal "/path/to/paper.pdf"`. Use `sudo apt remove sxournal` to uninstall. Settings and recovery copies live under `~/.config/sxournal` and `~/.local/state/sxournal/recovery` respectively, respecting XDG overrides. Keep a linked PDF beside its .xoj file when transferring between computers.
 
@@ -33,46 +87,7 @@ bash packaging/ubuntu/build.sh
 
 The package is written to `target/dist`. On Ubuntu with a graphical display, run `sxournal --check-render /usr/share/doc/shared-mime-info/shared-mime-info-spec.pdf` to check a known nonblank PDF. The diagnostic reports pixel counts and closes the test window.
 
-## Desktop workspace on dev
-
-The compact interface is on the development branch. The published 0.1.0 installers still have the earlier layout.
-
-- **File** contains notebook commands, PDF export and mouse controls.
-- Hover over the floating **dot** or **A** and scroll to cycle colors. **Ctrl+wheel** over the dot changes stroke width. Pen and Line share a width setting, while Highlight has its own. Each tool remembers its own color. Click the dot for swatches and a width slider.
-- For text, click the colored **A** for colors, size presets and **− / +**. Hover over the **A** and use **Ctrl+wheel** to resize text one point per notch. Changes preview immediately. Press Esc to finish, then Ctrl+Z to undo that edit. New notes use the last size and color chosen in this session.
-- Drag the dot or **A** itself to reposition it, including in Focus mode. **Ctrl+wheel** over the page still zooms.
-- Click the **page count** to add a page, zoom or reset the view.
-- Click **Focus** or press **F11** to hide the toolbar. Mouse bindings and shortcuts still work. Press **F11** to bring it back.
-
-## First minute
-
-Open a PDF or use the blank sheet. Hold L and drag the left button under a sentence. Release L, middle-click that line to erase it, and press Ctrl+Z to restore it. Point at the margin and press T to type a note. Press Esc, then drag the note with the back button. The left button is still a pen.
-
-Open **File → Mouse controls & shortcuts** to reassign any of the five mouse buttons. Choose **Apply** to remember the assignments. A toolbar choice changes the left button for this session. Mouse drivers may intercept the side buttons.
-
-| Action | Default input |
-| --- | --- |
-| Pen | Left drag |
-| Straight line | Hold Ctrl while drawing with Pen to straighten the current stroke. Release the mouse button to place it. L + left drag uses the Line tool's color. Nearly horizontal lines snap automatically. Hold Shift to constrain to either axis. |
-| Erase whole annotations | Click or drag immediately with the button assigned to Erase (middle by default), or hold E and left drag. |
-| Move one annotation temporarily | Hold the Erase button still on a mark for 400 ms. When the teal outline appears, drag the topmost mark and release to place it. The previous tool stays active. |
-| Move a mark or select a group | Back button drag, or hold S and left drag. Start on blank paper for a box. Shift toggles items. Delete removes the selection. |
-| Insert or edit text | T at the pointer or right mouse button. Enter adds a line. Esc finishes. |
-| Highlight | Forward mouse button or hold H and left drag. Select Highlight and click the color dot to change its color. |
-| Pan and zoom | Space and left drag, wheel to scroll, Ctrl+wheel to zoom. Click the percentage to reset. |
-| Navigate | Page Up and Page Down. + Page appends a blank sheet. |
-| Undo and redo annotations | Ctrl+Z and Ctrl+Y. History covers up to 100 gestures. |
-| New, open, save, save as | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S |
-
-## Files
-
-When annotating a PDF, Save suggests the original name and folder with the .xoj extension. The .xoj contains editable annotations, the original PDF path and its SHA-256 hash. Keep the PDF with the notebook. SXournal checks the named PDF and searches the notebook folder for a renamed copy by content. If no match is found, choose the PDF manually. A mismatch requires confirmation. Choose Yes to use the changed PDF, No to continue looking, or Cancel to leave the current notebook open. Save to remember a new link. Older attached .xoj files are no longer supported. Existing files are left untouched.
-
-Save an editable **.sxournal** notebook to keep the original PDF and the annotation objects together. The file is a ZIP with pages-v1.json and an optional original.pdf. Keep the notebook for future edits. SXournal writes unsaved annotations to %LOCALAPPDATA%\SXournal\Recovery every 10 seconds while editing. After an interruption, reopen the same PDF or notebook at the same path. For an untitled notebook, start SXournal without a file. Choose Yes to restore, No to delete the recovery copy, or Cancel to keep it for later. Save restored edits explicitly. Recovery never overwrites the original file. The last few seconds of changes may be lost.
-
-**Export PDF** creates a flattened image of each page. Text search, links and original PDF objects are lost in that copy. Use a separate filename. Export runs synchronously and may take time on large files. PDF loading uses Windows.Data.Pdf on Windows and Poppler on Linux and supports unencrypted files up to 512 MiB. Ink uses fixed width. This version focuses on mouse and keyboard.
-
-## Windows development
+### Windows
 
 Use Windows x64 with stable Rust (MSVC), Visual Studio C++ Build Tools and Windows SDK. Run `cargo run --locked` or pass a document with `cargo run --locked -- "path to file.pdf"`. Run `cargo test --locked` for the model, canvas interaction and PDF round-trip tests. The local build enables optimization for the application and image processing.
 
@@ -84,3 +99,11 @@ cargo build --locked
 ```
 
 For a release build, run `cargo build --release --locked` and then `.\packaging\build.ps1 -Profile release`.
+
+</details>
+
+See the [Android build instructions](android/README.md#build) for the phone client and emulator tests.
+
+## License
+
+SXournal is released under the [MIT License](LICENSE). Third-party components retain their own licenses.

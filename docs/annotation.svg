@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 308" width="1020" height="308" role="img" aria-labelledby="title desc">
+<title id="title">An example of reviewing a paper in SXournal</title>
+<desc id="desc">A highlighted result, an underlined limitation, a handwritten check mark and a typed question linked to the margin by a blue arrow.</desc>
+<rect width="1020" height="308" rx="18" fill="#e1eeec"/>
+<rect x="40" y="26" width="940" height="262" rx="5" fill="#bcd7d4"/>
+<rect x="40" y="20" width="940" height="262" rx="5" fill="#fffefa"/>
+<path d="M673 40v220" stroke="#c9dcd9" stroke-width="2" stroke-dasharray="5 6"/>
+<g font-family="DejaVu Sans,Arial,sans-serif" fill="#006a66" font-weight="bold" font-size="14" letter-spacing="2">
+<text x="85" y="64">FIELD NOTES  /  03</text><text x="716" y="64" fill="#285ca7">REVIEW</text>
+</g>
+<path d="M87 154L502 152" fill="none" stroke="#ffe575" stroke-width="27" stroke-linecap="round" opacity=".84"/>
+<g fill="#193143" font-family="Georgia,DejaVu Serif,serif">
+<text x="84" y="111" font-size="32" font-weight="bold">Cooling the city</text>
+<g font-size="22"><text x="85" y="161">Tree cover lowered street temperatures</text>
+<text x="85" y="197">throughout the afternoon. We collected</text>
+<text x="85" y="233">data on three clear days in July.</text></g>
+</g>
+<path d="M175 241Q293 237 442 241" stroke="#ce4348" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M557 143q11 8 18 24q18-33 48-61" stroke="#008571" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<g font-family="DejaVu Sans,Arial,sans-serif" font-size="22" fill="#2457a0">
+<text x="715" y="117">What happens</text><text x="715" y="150">on cloudy days?</text>
+</g>
+<path d="M737 179Q703 261 472 228m25-12-27 12 23 17" fill="none" stroke="#285ca7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
