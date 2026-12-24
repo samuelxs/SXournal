@@ -364,6 +364,7 @@ impl App {
             return;
         };
         let mut pointer = ctx.pointer_hover_pos();
+        let now = raw.time.unwrap_or_else(|| ctx.input(|i| i.time));
         raw.events.retain(|event| {
             match *event {
                 Event::PointerMoved(p) => pointer = Some(p),
@@ -392,7 +393,9 @@ impl App {
                             }
                             _ => self.width = (self.width + steps as f32 * 0.5).clamp(1., 9.),
                         }
+                        self.size_hint = Some((tool, now + 1.2));
                     } else {
+                        self.size_hint = None;
                         let color = self
                             .editing
                             .map_or_else(|| self.ink(tool), |i| self.page().marks[i].color);
@@ -410,6 +413,35 @@ impl App {
             }
             true
         });
+    }
+
+    fn show_size_hint(&mut self, ctx: &Context, area: Rect, handle: &Response, tool: Tool) {
+        let Some((changed, until)) = self.size_hint else {
+            return;
+        };
+        let remaining = until - ctx.input(|i| i.time);
+        if remaining <= 0. || changed != tool || handle.clicked() || handle.dragged() {
+            self.size_hint = None;
+            return;
+        }
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(remaining));
+        let label = match tool {
+            Text => format!("{} pt", (self.note_size() * 100.).round() / 100.),
+            Highlight => format!("{:.1}", self.marker_width),
+            _ => format!("{:.1}", self.width),
+        };
+        // Paint only, so the readout never intercepts a stroke or wheel event.
+        let painter = ctx.layer_painter(LayerId::new(Order::Tooltip, Id::new("size readout")));
+        let text = painter.layout_no_wrap(label, FontId::proportional(14.), Color32::WHITE);
+        let size = text.size() + vec2(14., 8.);
+        let x = if handle.rect.right() + size.x + 5. <= area.right() {
+            handle.rect.right() + 5.
+        } else {
+            handle.rect.left() - size.x - 5.
+        };
+        let rect = Rect::from_min_size(pos2(x, handle.rect.center().y - size.y / 2.), size);
+        painter.rect_filled(rect, 6., INK);
+        painter.galley(rect.min + vec2(7., 4.), text, Color32::WHITE);
     }
 
     fn style_palette(&mut self, parent: &Ui, area: Rect) {
@@ -440,6 +472,7 @@ impl App {
             })
             .response
             .on_hover_cursor(CursorIcon::PointingHand);
+        self.show_size_hint(ctx, area, &handle, tool);
         let popup_id = handle.id.with("style options");
         if handle.clicked() {
             ctx.memory_mut(|m| m.toggle_popup(popup_id));
@@ -727,6 +760,21 @@ impl App {
         self.motion(p, tol, snap);
     }
 
+    // Change only this stroke's geometry. Keep its pen color, width and undo snapshot.
+    fn straighten_pen(&mut self) {
+        if let Some(d) = self.drag.as_mut()
+            && d.tool == Pen
+        {
+            d.tool = Line;
+            let last = d.last;
+            let mark = self.marks().last_mut().expect("active pen stroke");
+            mark.tool = Line;
+            if mark.points.len() > 1 {
+                mark.extend(last, false);
+            }
+        }
+    }
+
     fn input(&mut self, ctx: &Context, v: View, paper: Rect, hover: Option<Pos2>) {
         let tool = held(ctx).unwrap_or(self.bindings[0]);
         let tol = 6. / v.scale;
@@ -745,6 +793,9 @@ impl App {
             }
         }
         self.check_eraser_hold(ctx);
+        if ctx.input(|i| i.modifiers.ctrl) {
+            self.straighten_pen();
+        }
         for ev in ctx.input(|i| i.events.clone()) {
             match ev {
                 Event::PointerButton {
@@ -768,6 +819,9 @@ impl App {
                         self.check_eraser_hold(ctx);
                     } else {
                         self.start(t, button, v.page(pos), tol, modifiers.shift);
+                        if modifiers.ctrl {
+                            self.straighten_pen();
+                        }
                     }
                     if self.editing.is_some() {
                         break;
@@ -877,6 +931,79 @@ fn text_style_round_trip() {
 
 #[cfg(test)]
 #[test]
+fn ctrl_pen_is_straight_until_release() {
+    let ctx = Context::default();
+    let mut app = App {
+        bindings: DEFAULTS,
+        pen_color: COLORS[2],
+        line_color: COLORS[1],
+        ..App::default()
+    };
+    let frame = |app: &mut App, modifiers, events| {
+        let _ = ctx.run(
+            RawInput {
+                modifiers,
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                app.input(
+                    ctx,
+                    View {
+                        origin: Pos2::ZERO,
+                        scale: 1.,
+                    },
+                    Rect::EVERYTHING,
+                    None,
+                );
+            },
+        );
+    };
+    let down = |modifiers| Event::PointerButton {
+        pos: pos2(10., 10.),
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers,
+    };
+    let up = Event::PointerButton {
+        pos: pos2(110., 60.),
+        button: PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    };
+    let bend = Event::PointerMoved(pos2(45., 120.));
+    frame(
+        &mut app,
+        Modifiers::CTRL,
+        vec![
+            down(Modifiers::CTRL),
+            bend.clone(),
+            Event::PointerMoved(pos2(80., 45.)),
+        ],
+    );
+    assert_eq!(app.page().marks[0].points, vec![[10., 10.], [80., 45.]]);
+    frame(&mut app, Modifiers::NONE, vec![up.clone()]);
+    let mark = &app.page().marks[0];
+    assert_eq!(mark.points, vec![[10., 10.], [110., 60.]]);
+    assert_eq!(mark.color, COLORS[2]);
+    assert_eq!(mark.tool, Line);
+    assert!(app.drag.is_none());
+    assert_eq!(app.bindings[0], Pen);
+    frame(
+        &mut app,
+        Modifiers::NONE,
+        vec![down(Modifiers::NONE), bend.clone(), up.clone()],
+    );
+    assert_eq!(app.page().marks[1].points.len(), 3);
+    frame(&mut app, Modifiers::NONE, vec![down(Modifiers::NONE), bend]);
+    frame(&mut app, Modifiers::CTRL, vec![up]);
+    assert_eq!(app.page().marks[2].points.len(), 2);
+    app.history(false);
+    assert_eq!(app.page().marks.len(), 2);
+}
+
+#[cfg(test)]
+#[test]
 fn compact_toolbar_and_focus() {
     for width in [840., 1180.] {
         let mut app = App::default();
@@ -952,7 +1079,17 @@ fn compact_toolbar_and_focus() {
             vec![Event::PointerMoved(dot), wheel(1., Modifiers::NONE)],
         );
         assert_eq!(app.width, 2.5);
-        frame(&mut app, vec![wheel(1., Modifiers::CTRL)]);
+        let has_label = |out: &FullOutput, value: &str| {
+            out.shapes
+                .iter()
+                .any(|s| matches!(&s.shape,Shape::Text(t) if t.galley.text()==value))
+        };
+        let hint = frame(&mut app, vec![wheel(1., Modifiers::CTRL)]);
+        assert!(has_label(&hint, "3.0"));
+        for _ in 0..75 {
+            frame(&mut app, vec![]);
+        }
+        assert!(!has_label(&frame(&mut app, vec![]), "3.0"));
         assert_eq!(app.width, 3.);
         assert_eq!(app.ink(Line), COLORS[1]);
         app.bindings[0] = Highlight;
@@ -1023,7 +1160,8 @@ fn compact_toolbar_and_focus() {
         );
         assert_eq!(app.page().marks[0].color, COLORS[6]);
         assert_eq!(app.note_size(), 15.);
-        frame(&mut app, vec![wheel(-1., Modifiers::CTRL)]);
+        let hint = frame(&mut app, vec![wheel(-1., Modifiers::CTRL)]);
+        assert!(has_label(&hint, "14 pt"));
         assert_eq!(app.note_size(), 14.);
         frame(&mut app, vec![wheel(1., Modifiers::CTRL)]);
         assert_eq!(app.note_size(), 15.);
