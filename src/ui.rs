@@ -338,128 +338,182 @@ impl App {
         }
     }
 
-    fn style_palette(&mut self, ctx: &Context, area: Rect) {
-        let tool = if self.editing.is_some() {
-            Text
-        } else {
-            match self.bindings[0] {
-                t @ (Pen | Line | Highlight | Text) => t,
-                _ => Pen,
-            }
+    fn palette_tool(&self) -> Tool {
+        if self.editing.is_some() {
+            return Text;
+        }
+        match self.bindings[0] {
+            t @ (Pen | Line | Highlight | Text) => t,
+            _ => Pen,
+        }
+    }
+
+    fn note_size(&self) -> f32 {
+        self.editing
+            .map_or(self.text_pt, |i| self.page().marks[i].width * xoj::PT)
+    }
+
+    // Take only wheel events over the handle, before egui smooths them into
+    // zoom deltas that could spill into the page after the pointer moves.
+    fn palette_wheel(&mut self, ctx: &Context, raw: &mut RawInput) {
+        if self.settings || self.confirm.is_some() || self.drag.is_some() {
+            return;
+        }
+        let id = Id::new("floating ink");
+        let Some(bounds) = ctx.memory(|m| m.area_rect(id)) else {
+            return;
         };
-        let mark = self.editing.map(|i| &self.page().marks[i]);
-        let color = mark.map_or_else(|| self.ink(tool), |m| m.color);
-        let size = mark.map_or(self.text_pt, |m| m.width * xoj::PT);
-        Area::new(Id::new("floating ink"))
+        let mut pointer = ctx.pointer_hover_pos();
+        raw.events.retain(|event| {
+            match *event {
+                Event::PointerMoved(p) => pointer = Some(p),
+                Event::PointerGone => pointer = None,
+                Event::MouseWheel {
+                    delta,
+                    modifiers,
+                    unit,
+                } if modifiers.ctrl
+                    && delta.y != 0.
+                    && pointer.is_some_and(|p| {
+                        bounds.contains(p) && ctx.layer_id_at(p).is_some_and(|l| l.id == id)
+                    }) =>
+                {
+                    let ticks = match unit {
+                        MouseWheelUnit::Point => delta.y / 40.,
+                        _ => delta.y,
+                    };
+                    let steps = ticks.abs().round().clamp(1., 96.) as i32 * delta.y.signum() as i32;
+                    let tool = self.palette_tool();
+                    if tool == Text {
+                        self.apply_size(self.note_size() + steps as f32);
+                    } else {
+                        let current = COLORS
+                            .iter()
+                            .position(|c| *c == self.ink(tool))
+                            .unwrap_or(0) as i32;
+                        let next = (current + steps).rem_euclid(COLORS.len() as i32);
+                        self.apply_color(tool, COLORS[next as usize]);
+                    }
+                    ctx.request_repaint();
+                    return false;
+                }
+                _ => {}
+            }
+            true
+        });
+    }
+
+    fn style_palette(&mut self, parent: &Ui, area: Rect) {
+        let ctx = parent.ctx();
+        let tool = self.palette_tool();
+        let color = self
+            .editing
+            .map_or_else(|| self.ink(tool), |i| self.page().marks[i].color);
+        let size = self.note_size();
+        let handle = Area::new(Id::new("floating ink"))
+            .sense(Sense::click_and_drag())
             .constrain_to(area.shrink(4.))
-            .default_pos(pos2(area.right() - 94., area.top() + 34.))
-            .default_size(vec2(72., 44.))
+            .default_pos(pos2(area.right() - 57., area.top() + 30.))
+            .default_size(Vec2::splat(32.))
             .show(ctx, |ui| {
-                Frame::popup(ui.style())
-                    .fill(Color32::WHITE)
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 3.;
-                            ui.spacing_mut().button_padding = vec2(6., 5.);
-                            let (grip, handle) =
-                                ui.allocate_exact_size(vec2(16., 28.), Sense::hover());
-                            for dx in [-3., 3.] {
-                                for dy in [-6., 0., 6.] {
-                                    ui.painter().circle_filled(
-                                        grip.center() + vec2(dx, dy),
-                                        1.55,
-                                        Color32::GRAY,
-                                    );
-                                }
-                            }
-                            handle
-                                .on_hover_text("Drag to reposition")
-                                .on_hover_cursor(CursorIcon::Grab);
-                            let text = if tool == Text { "A" } else { "●" };
-                            ui.menu_button(
-                                RichText::new(text).strong().size(21.).color(rgb(color)),
-                                |ui| {
-                                    ui.label(format!("{tool:?} color"));
-                                    ui.horizontal(|ui| {
-                                        for (i, c) in COLORS.iter().enumerate() {
-                                            let (r, res) = ui.allocate_exact_size(
-                                                Vec2::splat(25.),
-                                                Sense::click(),
-                                            );
-                                            if res
-                                                .on_hover_text(
-                                                    [
-                                                        "Midnight", "Blue", "Red", "Teal",
-                                                        "Purple", "Orange", "Yellow",
-                                                    ][i],
-                                                )
-                                                .clicked()
-                                            {
-                                                self.apply_color(tool, *c);
-                                                ui.close_menu();
-                                            }
-                                            if color == *c {
-                                                ui.painter().circle_stroke(
-                                                    r.center(),
-                                                    11.,
-                                                    Stroke::new(1.5_f32, INK),
-                                                );
-                                            }
-                                            ui.painter().circle_filled(r.center(), 8., rgb(*c));
-                                        }
-                                    });
-                                    if matches!(tool, Pen | Line) {
-                                        ui.label("Pen and line width");
-                                        ui.add(Slider::new(&mut self.width, 1.0..=9.));
-                                    }
-                                },
+                let (_, rect) = ui.allocate_space(Vec2::splat(32.));
+                if tool == Text {
+                    ui.painter().text(
+                        rect.center(),
+                        Align2::CENTER_CENTER,
+                        "A",
+                        FontId::proportional(28.),
+                        rgb(color),
+                    );
+                } else {
+                    ui.painter().circle_filled(rect.center(), 11., rgb(color));
+                }
+            })
+            .response
+            .on_hover_cursor(CursorIcon::PointingHand);
+        let popup_id = handle.id.with("style options");
+        if handle.clicked() {
+            ctx.memory_mut(|m| m.toggle_popup(popup_id));
+        }
+        if handle.drag_started() && ctx.memory(|m| m.is_popup_open(popup_id)) {
+            ctx.memory_mut(|m| m.close_popup());
+        }
+        let direction = if handle.rect.center().y > area.center().y {
+            AboveOrBelow::Above
+        } else {
+            AboveOrBelow::Below
+        };
+        popup::popup_above_or_below_widget(
+            parent,
+            popup_id,
+            &handle,
+            direction,
+            popup::PopupCloseBehavior::CloseOnClickOutside,
+            |ui| {
+                ui.set_width(208.);
+                ui.spacing_mut().item_spacing.x = 4.;
+                ui.label(format!("{tool:?} color"));
+                ui.horizontal(|ui| {
+                    for (i, c) in COLORS.iter().enumerate() {
+                        let (r, res) = ui.allocate_exact_size(Vec2::splat(25.), Sense::click());
+                        if res
+                            .on_hover_text(
+                                [
+                                    "Midnight", "Blue", "Red", "Teal", "Purple", "Orange", "Yellow",
+                                ][i],
                             )
-                            .response
-                            .on_hover_text(format!("{tool:?} color"));
-                            if tool == Text {
-                                if ui.button("−").on_hover_text("Smaller text").clicked() {
-                                    self.apply_size(size - 1.);
-                                }
-                                ui.menu_button(
-                                    format!("{} pt", (size * 100.).round() / 100.),
-                                    |ui| {
-                                        ui.label("Font size in points");
-                                        for row in [
-                                            6, 8, 10, 12, 14, 15, 16, 18, 20, 24, 28, 32, 36, 48,
-                                            72, 96,
-                                        ]
-                                        .chunks(4)
-                                        {
-                                            ui.horizontal(|ui| {
-                                                for &pt in row {
-                                                    if ui
-                                                        .add_sized(
-                                                            [36., 28.],
-                                                            Button::new(pt.to_string()),
-                                                        )
-                                                        .clicked()
-                                                    {
-                                                        self.apply_size(pt as f32);
-                                                        ui.close_menu();
-                                                    }
-                                                }
-                                            });
-                                        }
-                                    },
-                                );
-                                if ui.button("+").on_hover_text("Larger text").clicked() {
-                                    self.apply_size(size + 1.);
+                            .clicked()
+                        {
+                            self.apply_color(tool, *c);
+                            if tool != Text {
+                                ui.memory_mut(|m| m.close_popup());
+                            }
+                        }
+                        if color == *c {
+                            ui.painter()
+                                .circle_stroke(r.center(), 11., Stroke::new(1.5_f32, INK));
+                        }
+                        ui.painter().circle_filled(r.center(), 8., rgb(*c));
+                    }
+                });
+                if matches!(tool, Pen | Line) {
+                    ui.label("Pen and line width");
+                    ui.add(Slider::new(&mut self.width, 1.0..=9.));
+                }
+                if tool == Text {
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        if ui.button("−").clicked() {
+                            self.apply_size(size - 1.);
+                        }
+                        ui.strong(format!("{} pt", (size * 100.).round() / 100.));
+                        if ui.button("+").clicked() {
+                            self.apply_size(size + 1.);
+                        }
+                    });
+                    for row in
+                        [6, 8, 10, 12, 14, 15, 16, 18, 20, 24, 28, 32, 36, 48, 72, 96].chunks(4)
+                    {
+                        ui.horizontal(|ui| {
+                            for &pt in row {
+                                if ui
+                                    .add_sized([48., 26.], Button::new(pt.to_string()))
+                                    .clicked()
+                                {
+                                    self.apply_size(pt as f32);
                                 }
                             }
                         });
-                    });
-            });
+                    }
+                }
+            },
+        );
     }
     pub(super) fn canvas(&mut self, ui: &mut Ui, enabled: bool) {
         let ctx = ui.ctx().clone();
         let area = ui.max_rect();
         if enabled {
-            self.style_palette(&ctx, area);
+            self.style_palette(ui, area);
         }
         let size = Vec2::from(self.page().size);
         let base = ((area.width() - 52.) / size.x).clamp(0.01, 1.);
@@ -749,6 +803,9 @@ impl App {
     }
 }
 impl eframe::App for App {
+    fn raw_input_hook(&mut self, ctx: &Context, raw: &mut RawInput) {
+        self.palette_wheel(ctx, raw);
+    }
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         if ctx.input(|i| i.viewport().close_requested()) && !self.closing {
             self.finish();
@@ -814,24 +871,23 @@ fn compact_toolbar_and_focus() {
         let ctx = Context::default();
         ctx.style_mut(|s| s.spacing.button_padding = vec2(9., 6.));
         let frame = |app: &mut App, events: Vec<Event>| {
-            ctx.run(
-                RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 850.))),
-                    events,
-                    ..Default::default()
-                },
-                |ctx| {
-                    app.keys(ctx);
-                    app.bars(ctx);
-                    let height = ctx.available_rect().height();
-                    if app.focus_mode {
-                        assert_eq!(height, 850.);
-                    } else {
-                        assert!(height >= 810.);
-                    }
-                    CentralPanel::default().show(ctx, |ui| app.canvas(ui, true));
-                },
-            )
+            let mut raw = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 850.))),
+                events,
+                ..Default::default()
+            };
+            app.palette_wheel(&ctx, &mut raw);
+            ctx.run(raw, |ctx| {
+                app.keys(ctx);
+                app.bars(ctx);
+                let height = ctx.available_rect().height();
+                if app.focus_mode {
+                    assert_eq!(height, 850.);
+                } else {
+                    assert!(height >= 810.);
+                }
+                CentralPanel::default().show(ctx, |ui| app.canvas(ui, true));
+            })
         };
         let output = frame(&mut app, vec![]);
         let label = |name: &str| {
@@ -870,12 +926,19 @@ fn compact_toolbar_and_focus() {
             .shapes
             .iter()
             .find_map(|s| match &s.shape {
-                Shape::Text(t) if t.galley.text() == "●" => {
-                    Some(t.visual_bounding_rect().center())
-                }
+                Shape::Circle(c) if c.radius == 11. => Some(c.center),
                 _ => None,
             })
             .unwrap();
+        let wheel = |dy| Event::MouseWheel {
+            unit: MouseWheelUnit::Line,
+            delta: vec2(0., dy),
+            modifiers: Modifiers::CTRL,
+        };
+        frame(&mut app, vec![Event::PointerMoved(dot), wheel(1.)]);
+        assert_eq!(app.ink(Line), COLORS[1]);
+        frame(&mut app, vec![Event::PointerMoved(pos2(400., 400.))]);
+        assert_eq!(app.zoom, 1.);
         click(&mut app, dot);
         for _ in 0..12 {
             frame(&mut app, vec![]);
@@ -893,7 +956,7 @@ fn compact_toolbar_and_focus() {
         click(&mut app, popup);
         assert_eq!(app.ink(Line), COLORS[2]);
         assert_ne!(app.ink(Pen), COLORS[2]);
-        let grip = dot - vec2(24., 0.);
+        let grip = dot;
         let moved = grip + vec2(-150., 100.);
         let press = |pos, pressed| Event::PointerButton {
             pos,
@@ -910,6 +973,30 @@ fn compact_toolbar_and_focus() {
         app.start(Text, PointerButton::Secondary, pos2(100., 100.), 4., false);
         frame(&mut app, vec![]);
         frame(&mut app, vec![Event::Text("Test".into())]);
+        let controls = frame(&mut app, vec![]);
+        let a = controls
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Text(t) if t.galley.text() == "A" => Some(t.visual_bounding_rect().center()),
+                _ => None,
+            })
+            .unwrap();
+        assert!(
+            !controls
+                .shapes
+                .iter()
+                .any(|s| matches!(&s.shape,Shape::Text(t) if t.galley.text()=="+"))
+        );
+        frame(&mut app, vec![Event::PointerMoved(a), wheel(-1.)]);
+        assert_eq!(app.note_size(), 14.);
+        frame(&mut app, vec![wheel(1.)]);
+        assert_eq!(app.note_size(), 15.);
+        assert_eq!(app.zoom, 1.);
+        click(&mut app, a);
+        for _ in 0..12 {
+            frame(&mut app, vec![]);
+        }
         let controls = frame(&mut app, vec![]);
         let plus = controls
             .shapes

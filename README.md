@@ -38,8 +38,9 @@ The package is written to `target/dist`. On Ubuntu with a graphical display, run
 The compact interface is on the development branch. The published 0.1.0 installers still have the earlier layout.
 
 - **File** contains notebook commands, PDF export and mouse controls.
-- Click the floating **color dot** to change the selected drawing tool's color. Pen, Line and Highlight remember separate colors. Pen and Line share the width slider. Drag the dotted grip to reposition the palette, including in Focus mode.
-- When typing or editing a note, click the colored **A** for text color. Click **−** or **+** to adjust one point at a time, or click the size to pick a preset. Changes preview immediately. Press Esc to finish, then Ctrl+Z to undo that edit. New notes use the last size and color chosen in this session.
+- Click the floating **color dot** for drawing colors and line width. Hover over the dot and use **Ctrl+wheel** to cycle colors. Pen, Line and Highlight remember separate colors. Pen and Line share the width slider.
+- For text, click the colored **A** for colors, size presets and **− / +**. Hover over the **A** and use **Ctrl+wheel** to resize text one point per notch. Changes preview immediately. Press Esc to finish, then Ctrl+Z to undo that edit. New notes use the last size and color chosen in this session.
+- Drag the dot or **A** itself to reposition it, including in Focus mode. **Ctrl+wheel** over the page still zooms.
 - Click the **page count** to add a page, zoom or reset the view.
 - Click **Focus** or press **F11** to hide the toolbar. Mouse bindings and shortcuts still work. Press **F11** to bring it back.
 
