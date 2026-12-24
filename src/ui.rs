@@ -372,8 +372,7 @@ impl App {
                     delta,
                     modifiers,
                     unit,
-                } if modifiers.ctrl
-                    && delta.y != 0.
+                } if delta.y != 0.
                     && pointer.is_some_and(|p| {
                         bounds.contains(p) && ctx.layer_id_at(p).is_some_and(|l| l.id == id)
                     }) =>
@@ -384,13 +383,23 @@ impl App {
                     };
                     let steps = ticks.abs().round().clamp(1., 96.) as i32 * delta.y.signum() as i32;
                     let tool = self.palette_tool();
-                    if tool == Text {
-                        self.apply_size(self.note_size() + steps as f32);
+                    if modifiers.ctrl {
+                        match tool {
+                            Text => self.apply_size(self.note_size() + steps as f32),
+                            Highlight => {
+                                self.marker_width =
+                                    (self.marker_width + steps as f32).clamp(1., 60.)
+                            }
+                            _ => self.width = (self.width + steps as f32 * 0.5).clamp(1., 9.),
+                        }
                     } else {
+                        let color = self
+                            .editing
+                            .map_or_else(|| self.ink(tool), |i| self.page().marks[i].color);
                         let current = COLORS
                             .iter()
-                            .position(|c| *c == self.ink(tool))
-                            .unwrap_or(0) as i32;
+                            .position(|c| *c == color)
+                            .map_or(if steps > 0 { -1 } else { 0 }, |i| i as i32);
                         let next = (current + steps).rem_euclid(COLORS.len() as i32);
                         self.apply_color(tool, COLORS[next as usize]);
                     }
@@ -479,6 +488,9 @@ impl App {
                 if matches!(tool, Pen | Line) {
                     ui.label("Pen and line width");
                     ui.add(Slider::new(&mut self.width, 1.0..=9.));
+                } else if tool == Highlight {
+                    ui.label("Highlighter width");
+                    ui.add(Slider::new(&mut self.marker_width, 1.0..=60.));
                 }
                 if tool == Text {
                     ui.separator();
@@ -930,15 +942,32 @@ fn compact_toolbar_and_focus() {
                 _ => None,
             })
             .unwrap();
-        let wheel = |dy| Event::MouseWheel {
+        let wheel = |dy, modifiers| Event::MouseWheel {
             unit: MouseWheelUnit::Line,
             delta: vec2(0., dy),
-            modifiers: Modifiers::CTRL,
+            modifiers,
         };
-        frame(&mut app, vec![Event::PointerMoved(dot), wheel(1.)]);
+        frame(
+            &mut app,
+            vec![Event::PointerMoved(dot), wheel(1., Modifiers::NONE)],
+        );
+        assert_eq!(app.width, 2.5);
+        frame(&mut app, vec![wheel(1., Modifiers::CTRL)]);
+        assert_eq!(app.width, 3.);
         assert_eq!(app.ink(Line), COLORS[1]);
+        app.bindings[0] = Highlight;
+        frame(&mut app, vec![wheel(-1., Modifiers::CTRL)]);
+        assert_eq!(app.marker_width, 17.);
+        assert_eq!(app.width, 3.);
+        app.bindings[0] = Line;
         frame(&mut app, vec![Event::PointerMoved(pos2(400., 400.))]);
         assert_eq!(app.zoom, 1.);
+        let mut page_input = RawInput {
+            events: vec![wheel(1., Modifiers::NONE), wheel(-1., Modifiers::CTRL)],
+            ..Default::default()
+        };
+        app.palette_wheel(&ctx, &mut page_input);
+        assert_eq!(page_input.events.len(), 2);
         click(&mut app, dot);
         for _ in 0..12 {
             frame(&mut app, vec![]);
@@ -988,10 +1017,17 @@ fn compact_toolbar_and_focus() {
                 .iter()
                 .any(|s| matches!(&s.shape,Shape::Text(t) if t.galley.text()=="+"))
         );
-        frame(&mut app, vec![Event::PointerMoved(a), wheel(-1.)]);
-        assert_eq!(app.note_size(), 14.);
-        frame(&mut app, vec![wheel(1.)]);
+        frame(
+            &mut app,
+            vec![Event::PointerMoved(a), wheel(-1., Modifiers::NONE)],
+        );
+        assert_eq!(app.page().marks[0].color, COLORS[6]);
         assert_eq!(app.note_size(), 15.);
+        frame(&mut app, vec![wheel(-1., Modifiers::CTRL)]);
+        assert_eq!(app.note_size(), 14.);
+        frame(&mut app, vec![wheel(1., Modifiers::CTRL)]);
+        assert_eq!(app.note_size(), 15.);
+        assert_eq!(app.page().marks[0].color, COLORS[6]);
         assert_eq!(app.zoom, 1.);
         click(&mut app, a);
         for _ in 0..12 {
