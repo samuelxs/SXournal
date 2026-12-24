@@ -66,8 +66,11 @@ struct App {
     bindings: [Tool; 5],
     settings: bool,
     focus_mode: bool,
-    color: usize,
-    marker: usize,
+    pen_color: [u8; 3],
+    line_color: [u8; 3],
+    marker_color: [u8; 3],
+    text_color: [u8; 3],
+    text_pt: f32,
     width: f32,
     zoom: f32,
     pan: Vec2,
@@ -119,8 +122,11 @@ impl Default for App {
                 .unwrap_or(DEFAULTS),
             settings: false,
             focus_mode: false,
-            color: 0,
-            marker: 6,
+            pen_color: COLORS[0],
+            line_color: COLORS[0],
+            marker_color: COLORS[6],
+            text_color: COLORS[0],
+            text_pt: 15.,
             width: 2.5,
             zoom: 1.,
             pan: Vec2::ZERO,
@@ -254,14 +260,10 @@ impl App {
                     points: vec![p.into()],
                     text: String::new(),
                     extent: [0.; 2],
-                    color: COLORS[if tool == Highlight {
-                        self.marker
-                    } else {
-                        self.color
-                    }],
+                    color: self.ink(tool),
                     width: match tool {
                         Highlight => 18.,
-                        Text => 21.,
+                        Text => self.text_pt / xoj::PT,
                         _ => self.width,
                     },
                 };

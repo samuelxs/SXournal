@@ -38,7 +38,8 @@ The package is written to `target/dist`. On Ubuntu with a graphical display, run
 The compact interface is on the development branch. The published 0.1.0 installers still have the earlier layout.
 
 - **File** contains notebook commands, PDF export and mouse controls.
-- Choose a drawing tool directly, then use **Ink** for color and line width. The stroke beside it previews the current ink.
+- Click the floating **color dot** to change the selected drawing tool's color. Pen, Line and Highlight remember separate colors. Pen and Line share the width slider. Drag the dotted grip to reposition the palette, including in Focus mode.
+- When typing or editing a note, click the colored **A** for text color. Click **−** or **+** to adjust one point at a time, or click the size to pick a preset. Changes preview immediately. Press Esc to finish, then Ctrl+Z to undo that edit. New notes use the last size and color chosen in this session.
 - Click the **page count** to add a page, zoom or reset the view.
 - Click **Focus** or press **F11** to hide the toolbar. Mouse bindings and shortcuts still work. Press **F11** to bring it back.
 
@@ -56,7 +57,7 @@ Open **File → Mouse controls & shortcuts** to reassign any of the five mouse b
 | Move one annotation temporarily | Hold the Erase button still on a mark for 400 ms. When the teal outline appears, drag the topmost mark and release to place it. The previous tool stays active. |
 | Move a mark or select a group | Back button drag, or hold S and left drag. Start on blank paper for a box. Shift toggles items. Delete removes the selection. |
 | Insert or edit text | T at the pointer or right mouse button. Enter adds a line. Esc finishes. |
-| Highlight | Forward mouse button or hold H and left drag. Select Highlight and open Ink to change its color. |
+| Highlight | Forward mouse button or hold H and left drag. Select Highlight and click the color dot to change its color. |
 | Pan and zoom | Space and left drag, wheel to scroll, Ctrl+wheel to zoom. Click the percentage to reset. |
 | Navigate | Page Up and Page Down. + Page appends a blank sheet. |
 | Undo and redo annotations | Ctrl+Z and Ctrl+Y. History covers up to 100 gestures. |

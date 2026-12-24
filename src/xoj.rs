@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use xml::reader::{ParserConfig, XmlEvent};
-const PT: f32 = 0.75;
+pub(super) const PT: f32 = 0.75;
 const MAX: u64 = 128 << 20;
 pub fn is_xoj(p: &Path) -> bool {
     p.extension().is_some_and(|e| e.eq_ignore_ascii_case("xoj"))

@@ -119,44 +119,7 @@ impl App {
                             self.selected.clear();
                         }
                     }
-                    let index = if self.bindings[0] == Highlight {
-                        &mut self.marker
-                    } else {
-                        &mut self.color
-                    };
-                    ui.menu_button("Ink", |ui| {
-                        ui.label(if self.bindings[0] == Highlight {
-                            "Highlight color"
-                        } else {
-                            "Pen, line and text color"
-                        });
-                        ui.horizontal(|ui| {
-                            for (i, c) in COLORS.iter().enumerate() {
-                                let (r, res) =
-                                    ui.allocate_exact_size(Vec2::splat(24.), Sense::click());
-                                if res.clicked() {
-                                    *index = i;
-                                    ui.close_menu();
-                                }
-                                if i == *index {
-                                    ui.painter().circle_stroke(
-                                        r.center(),
-                                        11.,
-                                        Stroke::new(1.5_f32, INK),
-                                    );
-                                }
-                                ui.painter().circle_filled(r.center(), 8., rgb(*c));
-                            }
-                        });
-                        ui.label("Pen and line width");
-                        ui.add(Slider::new(&mut self.width, 1.0..=9.));
-                    });
-                    let (r, _) = ui.allocate_exact_size(vec2(18., 20.), Sense::hover());
-                    ui.painter().line_segment(
-                        [r.left_center(), r.right_center()],
-                        Stroke::new(self.width, rgb(COLORS[*index])),
-                    );
-                    ui.separator();
+
                     if ui
                         .add_enabled(!self.undo.is_empty(), Button::new("Undo"))
                         .clicked()
@@ -343,9 +306,161 @@ impl App {
             }
         }
     }
+    pub(super) fn ink(&self, tool: Tool) -> [u8; 3] {
+        match tool {
+            Text => self.text_color,
+            Line => self.line_color,
+            Highlight => self.marker_color,
+            _ => self.pen_color,
+        }
+    }
+
+    fn apply_color(&mut self, tool: Tool, color: [u8; 3]) {
+        match tool {
+            Text => {
+                self.text_color = color;
+                if let Some(i) = self.editing {
+                    self.marks()[i].color = color;
+                    self.recovery.pending = true;
+                }
+            }
+            Line => self.line_color = color,
+            Highlight => self.marker_color = color,
+            _ => self.pen_color = color,
+        }
+    }
+
+    fn apply_size(&mut self, pt: f32) {
+        self.text_pt = pt.clamp(6., 96.);
+        if let Some(i) = self.editing {
+            self.marks()[i].width = self.text_pt / xoj::PT;
+            self.recovery.pending = true;
+        }
+    }
+
+    fn style_palette(&mut self, ctx: &Context, area: Rect) {
+        let tool = if self.editing.is_some() {
+            Text
+        } else {
+            match self.bindings[0] {
+                t @ (Pen | Line | Highlight | Text) => t,
+                _ => Pen,
+            }
+        };
+        let mark = self.editing.map(|i| &self.page().marks[i]);
+        let color = mark.map_or_else(|| self.ink(tool), |m| m.color);
+        let size = mark.map_or(self.text_pt, |m| m.width * xoj::PT);
+        Area::new(Id::new("floating ink"))
+            .constrain_to(area.shrink(4.))
+            .default_pos(pos2(area.right() - 94., area.top() + 34.))
+            .default_size(vec2(72., 44.))
+            .show(ctx, |ui| {
+                Frame::popup(ui.style())
+                    .fill(Color32::WHITE)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 3.;
+                            ui.spacing_mut().button_padding = vec2(6., 5.);
+                            let (grip, handle) =
+                                ui.allocate_exact_size(vec2(16., 28.), Sense::hover());
+                            for dx in [-3., 3.] {
+                                for dy in [-6., 0., 6.] {
+                                    ui.painter().circle_filled(
+                                        grip.center() + vec2(dx, dy),
+                                        1.55,
+                                        Color32::GRAY,
+                                    );
+                                }
+                            }
+                            handle
+                                .on_hover_text("Drag to reposition")
+                                .on_hover_cursor(CursorIcon::Grab);
+                            let text = if tool == Text { "A" } else { "●" };
+                            ui.menu_button(
+                                RichText::new(text).strong().size(21.).color(rgb(color)),
+                                |ui| {
+                                    ui.label(format!("{tool:?} color"));
+                                    ui.horizontal(|ui| {
+                                        for (i, c) in COLORS.iter().enumerate() {
+                                            let (r, res) = ui.allocate_exact_size(
+                                                Vec2::splat(25.),
+                                                Sense::click(),
+                                            );
+                                            if res
+                                                .on_hover_text(
+                                                    [
+                                                        "Midnight", "Blue", "Red", "Teal",
+                                                        "Purple", "Orange", "Yellow",
+                                                    ][i],
+                                                )
+                                                .clicked()
+                                            {
+                                                self.apply_color(tool, *c);
+                                                ui.close_menu();
+                                            }
+                                            if color == *c {
+                                                ui.painter().circle_stroke(
+                                                    r.center(),
+                                                    11.,
+                                                    Stroke::new(1.5_f32, INK),
+                                                );
+                                            }
+                                            ui.painter().circle_filled(r.center(), 8., rgb(*c));
+                                        }
+                                    });
+                                    if matches!(tool, Pen | Line) {
+                                        ui.label("Pen and line width");
+                                        ui.add(Slider::new(&mut self.width, 1.0..=9.));
+                                    }
+                                },
+                            )
+                            .response
+                            .on_hover_text(format!("{tool:?} color"));
+                            if tool == Text {
+                                if ui.button("−").on_hover_text("Smaller text").clicked() {
+                                    self.apply_size(size - 1.);
+                                }
+                                ui.menu_button(
+                                    format!("{} pt", (size * 100.).round() / 100.),
+                                    |ui| {
+                                        ui.label("Font size in points");
+                                        for row in [
+                                            6, 8, 10, 12, 14, 15, 16, 18, 20, 24, 28, 32, 36, 48,
+                                            72, 96,
+                                        ]
+                                        .chunks(4)
+                                        {
+                                            ui.horizontal(|ui| {
+                                                for &pt in row {
+                                                    if ui
+                                                        .add_sized(
+                                                            [36., 28.],
+                                                            Button::new(pt.to_string()),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        self.apply_size(pt as f32);
+                                                        ui.close_menu();
+                                                    }
+                                                }
+                                            });
+                                        }
+                                    },
+                                );
+                                if ui.button("+").on_hover_text("Larger text").clicked() {
+                                    self.apply_size(size + 1.);
+                                }
+                            }
+                        });
+                    });
+            });
+    }
     pub(super) fn canvas(&mut self, ui: &mut Ui, enabled: bool) {
         let ctx = ui.ctx().clone();
         let area = ui.max_rect();
+        if enabled {
+            self.style_palette(&ctx, area);
+        }
         let size = Vec2::from(self.page().size);
         let base = ((area.width() - 52.) / size.x).clamp(0.01, 1.);
         let anchor = pos2(area.center().x, area.top() + 22.);
@@ -413,10 +528,10 @@ impl App {
         // A press outside the note starts the next gesture immediately.
         if enabled && let Some(i) = self.editing {
             let note = self.page().marks[i].bounds().expand(3.);
-            if ctx.input(|input| input.events.iter().any(|e| matches!(e,
+            if ctx.input(|input|input.events.clone()).iter().any(|e| matches!(e,
                 Event::PointerButton{pos,button,pressed:true,..}
-                if area.contains(*pos) && (*button!=PointerButton::Primary || !note.contains(view.page(*pos)))
-            ))) {
+                if area.contains(*pos) && ctx.layer_id_at(*pos)==Some(ui.layer_id()) && (*button!=PointerButton::Primary || !note.contains(view.page(*pos)))
+            )) {
                 self.finish();
             }
         }
@@ -484,11 +599,10 @@ impl App {
             if output.response.changed() {
                 self.recovery.pending = true;
             }
-            if self.focus {
+            // Formatting controls must not commit the note or interrupt typing.
+            if enabled && (self.focus || !output.response.has_focus()) {
                 output.response.request_focus();
                 self.focus = false;
-            } else if output.response.lost_focus() || output.response.clicked_elsewhere() {
-                self.finish();
             }
         }
     }
@@ -668,6 +782,32 @@ impl eframe::App for App {
 
 #[cfg(test)]
 #[test]
+fn text_style_round_trip() {
+    let mut app = App::default();
+    let point = pos2(50., 60.);
+    app.start(Text, PointerButton::Secondary, point, 4., false);
+    app.marks()[0].text = "Size".into();
+    app.finish();
+    let old = app.page().marks[0].clone();
+    app.start(Text, PointerButton::Secondary, point, 4., false);
+    app.apply_size(24.);
+    app.apply_color(Text, COLORS[2]);
+    app.finish();
+    app.history(false);
+    assert_eq!(app.page().marks[0], old);
+    app.history(true);
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("styled.xoj");
+    xoj::save(&app.book, &path).unwrap();
+    let book = xoj::open(&path).unwrap();
+    let saved = &book.pages[0].marks[0];
+    assert_eq!(saved.width * xoj::PT, 24.);
+    assert_eq!(saved.color, COLORS[2]);
+    assert!(book.export().unwrap().starts_with(b"%PDF"));
+}
+
+#[cfg(test)]
+#[test]
 fn compact_toolbar_and_focus() {
     for width in [840., 1180.] {
         let mut app = App::default();
@@ -710,29 +850,81 @@ fn compact_toolbar_and_focus() {
             label(&format!("{tool:?}"));
         }
         let click = |app: &mut App, pos: Pos2| {
+            frame(app, vec![Event::PointerMoved(pos)]);
             for pressed in [true, false] {
                 frame(
                     app,
-                    vec![
-                        Event::PointerMoved(pos),
-                        Event::PointerButton {
-                            pos,
-                            button: PointerButton::Primary,
-                            pressed,
-                            modifiers: Modifiers::NONE,
-                        },
-                    ],
+                    vec![Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    }],
                 );
             }
         };
         click(&mut app, label("Line").center());
         assert_eq!(app.bindings[0], Line);
-        click(&mut app, label("Ink").center());
-        frame(&mut app, vec![]);
-        let popup = pos2(label("Ink").left() + 45., 80.);
+        let palette = frame(&mut app, vec![]);
+        let dot = palette
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Text(t) if t.galley.text() == "●" => {
+                    Some(t.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .unwrap();
+        click(&mut app, dot);
+        for _ in 0..12 {
+            frame(&mut app, vec![]);
+        }
+        let open = frame(&mut app, vec![]);
+        let popup = open
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Circle(c) if c.fill == rgb(COLORS[2]) => Some(c.center),
+                _ => None,
+            })
+            .expect("red swatch");
         assert_eq!(ctx.layer_id_at(popup).unwrap().order, Order::Foreground);
         click(&mut app, popup);
+        assert_eq!(app.ink(Line), COLORS[2]);
+        assert_ne!(app.ink(Pen), COLORS[2]);
+        let grip = dot - vec2(24., 0.);
+        let moved = grip + vec2(-150., 100.);
+        let press = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        frame(&mut app, vec![Event::PointerMoved(grip)]);
+        frame(&mut app, vec![press(grip, true)]);
+        frame(&mut app, vec![Event::PointerMoved(moved)]);
+        frame(&mut app, vec![press(moved, false)]);
+        assert_eq!(ctx.layer_id_at(moved).unwrap().order, Order::Middle);
         assert!(app.page().marks.is_empty());
+        app.start(Text, PointerButton::Secondary, pos2(100., 100.), 4., false);
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![Event::Text("Test".into())]);
+        let controls = frame(&mut app, vec![]);
+        let plus = controls
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Text(t) if t.galley.text() == "+" => Some(t.visual_bounding_rect().center()),
+                _ => None,
+            })
+            .expect("font size control");
+        click(&mut app, plus);
+        assert_eq!(app.editing, Some(0));
+        assert_eq!(app.page().marks[0].width * xoj::PT, 16.);
+        frame(&mut app, vec![Event::Text("!".into())]);
+        assert_eq!(app.page().marks[0].text, "Test!");
+        app.finish();
         let key = |key| {
             vec![Event::Key {
                 key,

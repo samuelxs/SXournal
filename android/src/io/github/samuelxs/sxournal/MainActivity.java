@@ -82,16 +82,18 @@ public final class MainActivity extends Activity {
         position=action(top,"1 / 1",1.2f,()->sheet.reset());
         position.setContentDescription("Page number. Tap to fit width");
         action(top,"›",1,()->go(index+1)).setContentDescription("Next page");
-        colorButton=action(top,"Color",1.25f,this::palette);
         saveButton=action(top,"Save",1,this::saveAs);
         saveButton.setTextColor(TEAL);
-        sheet=new Sheet(this);root.addView(sheet,new LinearLayout.LayoutParams(-1,0,1));
+        FrameLayout canvas=new FrameLayout(this);
+        root.addView(canvas,new LinearLayout.LayoutParams(-1,0,1));
+        sheet=new Sheet(this);canvas.addView(sheet,-1,-1);
+        addInkButton(canvas);
         LinearLayout tools=row(root,52);
         for(int i=0;i<labels.length;i++){
             final int t=i;
             buttons[i]=action(tools,labels[i],1,()->{
                 if(t==TEXT)edit(sheet.insertion(),null,true);
-                else if(t==sheet.tool&&(t==PEN||t==LINE))palette();
+                else if(t==sheet.tool&&(t==PEN||t==LINE||t==HIGHLIGHT))palette();
                 else choose(t);
             });
         }
@@ -126,12 +128,46 @@ public final class MainActivity extends Activity {
             buttons[i].setSelected(i==t);
         }
     }
+    void addInkButton(FrameLayout canvas){
+        colorButton=new TextView(this);
+        colorButton.setElevation(dp(4));
+        canvas.addView(colorButton,dp(48),dp(48));
+        colorButton.setOnClickListener(v->{if(!busy)palette();});
+        canvas.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            colorButton.setX((v.getWidth()-dp(48))*prefs.getFloat("dotX",.96f));
+            colorButton.setY((v.getHeight()-dp(48))*prefs.getFloat("dotY",.12f));
+        });
+        colorButton.setOnTouchListener(new View.OnTouchListener(){
+            float downX,downY,startX,startY;
+            boolean moving;
+            public boolean onTouch(View v,MotionEvent e){
+                float dx=e.getRawX()-downX,dy=e.getRawY()-downY;
+                float maxX=Math.max(1,canvas.getWidth()-v.getWidth());
+                float maxY=Math.max(1,canvas.getHeight()-v.getHeight());
+                switch(e.getActionMasked()){
+                    case MotionEvent.ACTION_DOWN:
+                        downX=e.getRawX();downY=e.getRawY();startX=v.getX();startY=v.getY();
+                        moving=false;break;
+                    case MotionEvent.ACTION_MOVE:
+                        if(!moving&&Math.hypot(dx,dy)<ViewConfiguration.get(v.getContext()).getScaledTouchSlop())break;
+                        moving=true;
+                        v.setX(Math.max(0,Math.min(maxX,startX+dx)));
+                        v.setY(Math.max(0,Math.min(maxY,startY+dy)));break;
+                    case MotionEvent.ACTION_UP:
+                        if(moving)prefs.edit().putFloat("dotX",v.getX()/maxX).putFloat("dotY",v.getY()/maxY).apply();
+                        else v.performClick();
+                        break;
+                    case MotionEvent.ACTION_CANCEL:v.setX(startX);v.setY(startY);break;
+                }
+                return true;
+            }
+        });
+    }
     void updateColor(){
         GradientDrawable dot=new GradientDrawable();
         dot.setShape(GradientDrawable.OVAL);dot.setColor(inks[lastInk]);
-        dot.setBounds(0,0,dp(16),dp(16));
-        colorButton.setCompoundDrawables(dot,null,null,null);
-        colorButton.setCompoundDrawablePadding(dp(4));
+        dot.setStroke(dp(6),Color.WHITE);
+        colorButton.setBackground(dot);
         colorButton.setContentDescription("Color for "+labels[lastInk]);
     }
     void setInk(int tool,int color){
@@ -210,25 +246,44 @@ public final class MainActivity extends Activity {
         input.setFocusableInTouchMode(true);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         input.setHint("Type a note");input.setMinLines(2);input.setMaxLines(5);
-        input.setTextSize(18);input.setPadding(dp(24),dp(14),dp(24),dp(14));
+        input.setPadding(dp(24),dp(14),dp(24),dp(14));
         if(Build.VERSION.SDK_INT>=33)input.setAutoHandwritingEnabled(false);
         if(existing!=null){input.setText(existing.text);input.setSelection(input.length());}
         int initial=existing==null?inks[TEXT]:existing.color;
         final int[] selected={initial};
+        final float[] size={existing==null?prefs.getFloat("textPt",15f):existing.width};
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
         box.addView(input,-1,-2);
-        LinearLayout options=row(box,44);
-        TextView label=action(options,"Text color",1,()->{});
-        label.setClickable(false);label.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
-        label.setPadding(dp(16),0,0,0);
-        TextView keyboard=action(options,"Show keyboard",1,()->{
+        LinearLayout options=row(box,52);
+        TextView smaller=action(options,"A−",1,()->{});
+        TextView label=action(options,"",1.4f,()->{});
+        label.setContentDescription("Choose font size in points");
+        TextView larger=action(options,"A+",1,()->{});
+        smaller.setContentDescription("Decrease font size");
+        larger.setContentDescription("Increase font size");
+        Runnable preview=()->{
+            label.setText((size[0]==(int)size[0]?Integer.toString((int)size[0]):Float.toString(size[0]))+" pt");
+            input.setTextSize(size[0]);
+            input.setTextColor(selected[0]);
+            input.setBackgroundColor(Color.luminance(selected[0])>.5?NAVY:Color.WHITE);
+        };
+        label.setOnClickListener(v->{
+            String[] presets={"6","8","10","12","14","15","16","18","20","24","28","32","36","48","72","96"};
+            new AlertDialog.Builder(this).setTitle("Font size in points")
+                .setItems(presets,(dialog,index)->{size[0]=Float.parseFloat(presets[index]);preview.run();})
+                .setNegativeButton("Cancel",null).show();
+        });
+        smaller.setOnClickListener(v->{size[0]=Math.max(6,size[0]-1);preview.run();});
+        larger.setOnClickListener(v->{size[0]=Math.min(96,size[0]+1);preview.run();});
+        preview.run();
+        TextView keyboard=action(options,"Show keyboard",2.7f,()->{
             input.requestFocus();
             getSystemService(InputMethodManager.class).showSoftInput(input,0);
         });
         keyboard.setTextColor(TEAL);
         keyboard.setOnLongClickListener(v->{getSystemService(InputMethodManager.class).showInputMethodPicker();return true;});
         textColors=swatches(initial,color->{
-            selected[0]=color;showSelection(textColors,color);
+            selected[0]=color;showSelection(textColors,color);preview.run();
         });
         box.addView(textColors,-1,dp(48));
         ScrollView scroll=new ScrollView(this);scroll.addView(box);
@@ -240,12 +295,13 @@ public final class MainActivity extends Activity {
                 Page page=sheet.page();ArrayList<Mark> old=page.copy();
                 Mark m=existing;
                 if(m==null){
-                    m=new Mark(TEXT,selected[0],15);
+                    m=new Mark(TEXT,selected[0],size[0]);
                     m.pts.add(new PointF(Math.min(point.x,page.width-24),Math.min(point.y,page.height-20)));
                     page.marks.add(m);
                 }
                 if(value.trim().isEmpty())page.marks.remove(m);else{
-                    m.text=value;m.color=selected[0];
+                    if(existing==null||m.width!=size[0])prefs.edit().putFloat("textPt",size[0]).apply();
+                    m.text=value;m.color=selected[0];m.width=size[0];
                     if(existing==null||selected[0]!=initial)setInk(TEXT,selected[0]);
                 }
                 sheet.anchor=m.pts.get(0);record(old);choose(lastInk);
