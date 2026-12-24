@@ -13,6 +13,16 @@ git switch -c feature/1-annotation-space origin/dev
 
 Commit the change and its tests together. Push the branch with `git push -u origin HEAD` and open a pull request with **dev** as the base. Link the issue, describe the user-visible behavior and list the checks you ran. Confirm the base before merging because GitHub may suggest `main`.
 
+## Rust safety
+
+The [issue #2](https://github.com/samuelxs/SXournal/issues/2) audit found **no first-party unsafe Rust and no required exceptions**. It covered all nine Rust files under `src/` at `915bedb`, including tests and platform-specific modules. Cargo metadata listed one binary and no custom build script. The Android client contained no Rust targets.
+
+Windows PDF handling in `src/document.rs` calls safe APIs from the `windows` crate. Linux rendering in `src/poppler.rs` runs Poppler utilities through `std::process::Command`. The audit covers SXournal's calls. Third-party crates, operating system libraries and external programs may use unsafe code internally and were outside its scope.
+
+`Cargo.toml` sets `unsafe_code = "forbid"` for the package. Cargo applies this to application code, tests and future targets in this package. A local `#[allow(unsafe_code)]` cannot override it. Use the same lint for any new first-party Rust package.
+
+Run `cargo check --locked --all-targets --all-features` and `cargo test --locked --all-targets --all-features` on both Windows and Linux to cover code selected by platform.
+
 ## Test the change
 
 Run the checks for each affected platform. For documentation changes, check links, examples and `git diff --check`.

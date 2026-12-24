@@ -3,6 +3,9 @@ name = "sxournal"
 version = "0.1.0"
 edition = "2024"
 
+[lints.rust]
+unsafe_code = "forbid"
+
 [dependencies]
 flate2 = '1'
 xml-rs = '0.8'
