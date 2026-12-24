@@ -13,7 +13,6 @@
     <CustomAction Id="LaunchSXournal" BinaryKey="WixCA" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
     <UI>
       <UIRef Id="WixUI_InstallDir" />
-      <!-- There is no license agreement step for this private build. -->
       <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="10">NOT Installed AND NOT PATCH</Publish>
       <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="10">1</Publish>
       <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchSXournal" Order="1">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed</Publish>
@@ -25,6 +24,22 @@
             <Component Id="Application" Guid="095F1D99-6C94-47B9-9461-878631E08D8B" Win64="yes">
               <File Id="AppExe" Source="$(var.Binary)" Name="SXournal.exe" />
               <File Id="Guide" Source="README.md" />
+              <File Id="License" Source="LICENSE" />
+              <!-- Offer both formats without writing defaults or UserChoice. -->
+              <RegistryKey Root="HKCU" Key="Software\Classes\SXournal.Document">
+                <RegistryValue Type="string" Value="SXournal document" />
+                <RegistryValue Key="DefaultIcon" Type="string" Value="&quot;[#AppExe]&quot;,0" />
+                <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[#AppExe]&quot; &quot;%1&quot;" />
+              </RegistryKey>
+              <RegistryValue Root="HKCU" Key="Software\Classes\.pdf\OpenWithProgids" Name="SXournal.Document" Type="string" Value="" />
+              <RegistryValue Root="HKCU" Key="Software\Classes\.xoj\OpenWithProgids" Name="SXournal.Document" Type="string" Value="" />
+              <RegistryValue Root="HKCU" Key="Software\RegisteredApplications" Name="SXournal" Type="string" Value="Software\SXournal\Capabilities" />
+              <RegistryKey Root="HKCU" Key="Software\SXournal\Capabilities">
+                <RegistryValue Name="ApplicationName" Type="string" Value="SXournal" />
+                <RegistryValue Name="ApplicationDescription" Type="string" Value="Annotate PDFs and edit Xournal notes" />
+                <RegistryValue Key="FileAssociations" Name=".pdf" Type="string" Value="SXournal.Document" />
+                <RegistryValue Key="FileAssociations" Name=".xoj" Type="string" Value="SXournal.Document" />
+              </RegistryKey>
               <RegistryValue Root="HKCU" Key="Software\SXournal" Name="InstallPath" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
               <RemoveFolder Id="RemoveApp" On="uninstall" />
             </Component>

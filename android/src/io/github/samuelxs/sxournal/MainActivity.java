@@ -353,7 +353,7 @@ public final class MainActivity extends Activity {
         startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType(type).putExtra(Intent.EXTRA_TITLE,filename),request);
     }
-    void saveAs(){create(SAVE,"application/octet-stream",name.replaceFirst("(?i)\\.(pdf|xoj)$","")+".xoj");}
+    void saveAs(){create(SAVE,"application/x-xournal",name.replaceFirst("(?i)\\.(pdf|xoj)$","")+".xoj");}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null||data.getData()==null){pending=null;return;}

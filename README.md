@@ -18,6 +18,12 @@
 
 These are direct GitHub downloads. The [release notes](https://github.com/samuelxs/SXournal/releases/tag/v0.1.0) include SHA-256 checksums.
 
+### Open files from your file manager
+
+Right-click a PDF or an `.xoj` notebook and choose **Open with → SXournal**. Ubuntu supports this in v0.1.0. On Windows, install the updated development MSI. Your existing defaults stay in place unless you choose SXournal as the default.
+
+On Android, tap a PDF and choose SXournal. The development build also accepts Xournal files. If a file manager hides the file type and filename, use **More → Open PDF or .xoj** inside SXournal.
+
 ## Try it in a minute
 
 **With a mouse**, open a paper and hold **L** while dragging under a sentence. Middle-click the line to erase it, then press **Ctrl+Z** to bring it back. Right-click in the margin, type a note and press **Esc**. Your left button is still a pen.
