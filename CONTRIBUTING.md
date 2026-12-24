@@ -15,6 +15,8 @@ Commit the change and its tests together. Push the branch with `git push -u orig
 
 ## Rust safety
 
+Ask Samuel for explicit approval before introducing any unsafe code or relaxing the compiler safeguard. Wait for approval for each proposed use, including in tests, examples and build scripts. Identify the file and symbol, explain why safe alternatives are insufficient, and describe the risks, safety requirements and verification plan.
+
 The [issue #2](https://github.com/samuelxs/SXournal/issues/2) audit found **no first-party unsafe Rust and no required exceptions**. It covered all nine Rust files under `src/` at `915bedb`, including tests and platform-specific modules. Cargo metadata listed one binary and no custom build script. The Android client contained no Rust targets.
 
 Windows PDF handling in `src/document.rs` calls safe APIs from the `windows` crate. Linux rendering in `src/poppler.rs` runs Poppler utilities through `std::process::Command`. The audit covers SXournal's calls. Third-party crates, operating system libraries and external programs may use unsafe code internally and were outside its scope.
