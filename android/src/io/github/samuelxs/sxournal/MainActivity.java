@@ -34,6 +34,7 @@ public final class MainActivity extends Activity {
     final ExecutorService jobs=Executors.newSingleThreadExecutor();
     final ArrayDeque<ArrayList<Mark>> undo=new ArrayDeque<>(),redo=new ArrayDeque<>();
     Notebook book=new Notebook(),pending;
+    RustCore core;
     Sheet sheet;
     int index,lastInk=PEN,revision,backed;
     boolean dirty,busy,restoring;
@@ -65,6 +66,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        core=new RustCore(this);
         prefs=getSharedPreferences("session",MODE_PRIVATE);
         for(int t:new int[]{PEN,LINE,HIGHLIGHT,TEXT})inks[t]=prefs.getInt("ink"+t,inks[t]);
         draft=new AtomicFile(new File(getFilesDir(),"recovery.xoj"));
@@ -377,7 +379,7 @@ public final class MainActivity extends Activity {
                     Notebook b=src.notebook();
                     main.post(()->replace(b,src,n,false));
                 }else{
-                    Notebook b=Notebook.read(getContentResolver().openInputStream(uri));
+                    Notebook b=core.read(getContentResolver().openInputStream(uri));
                     main.post(()->resolve(b,n));
                 }
             }catch(Exception e){fail(e);}
@@ -439,9 +441,11 @@ public final class MainActivity extends Activity {
         busy=true;refresh();
         jobs.execute(()->{
             try{
+                // Complete conversion before truncating an existing notebook.
+                byte[] encoded=export?null:core.encode(book);
                 try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
                     if(out==null)throw new IOException("Storage unavailable");
-                    if(export)PdfSource.export(book,pdf,out);else book.write(out);
+                    if(export)PdfSource.export(book,pdf,out);else out.write(encoded);
                 }
                 String saved=filename(uri);
                 main.post(()->{
@@ -464,8 +468,8 @@ public final class MainActivity extends Activity {
         jobs.execute(()->{
             FileOutputStream output=null;
             try{
-                ByteArrayOutputStream bytes=new ByteArrayOutputStream();copy.write(bytes);
-                output=draft.startWrite();output.write(bytes.toByteArray());draft.finishWrite(output);
+                byte[] bytes=core.encode(copy);
+                output=draft.startWrite();output.write(bytes);draft.finishWrite(output);
                 prefs.edit().putString("draftName",title).apply();
             }catch(Exception e){
                 if(output!=null)draft.failWrite(output);
@@ -479,8 +483,13 @@ public final class MainActivity extends Activity {
         .setMessage(prefs.getString("draftName","Untitled")).setCancelable(false)
         .setNegativeButton("Discard",(d,i)->clearDraft())
         .setPositiveButton("Recover",(d,i)->{
-            try{restoring=true;resolve(Notebook.read(draft.openRead()),prefs.getString("draftName","Untitled"));}
-            catch(Exception e){fail(e);}
+            restoring=true;busy=true;refresh();
+            jobs.execute(()->{
+                try{
+                    Notebook recovered=core.read(draft.openRead());
+                    main.post(()->resolve(recovered,prefs.getString("draftName","Untitled")));
+                }catch(Exception e){fail(e);}
+            });
         }).show();
     }
     @Override protected void onStop(){snapshot();super.onStop();}

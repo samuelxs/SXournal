@@ -83,8 +83,7 @@ struct App {
     focus: bool,
     selected: Vec<usize>,
     before: Option<Page>,
-    undo: Vec<(usize, Page)>,
-    redo: Vec<(usize, Page)>,
+    history: sxournal_core::History,
     dirty: bool,
     confirm: Option<Action>,
     closing: bool,
@@ -141,8 +140,7 @@ impl Default for App {
             focus: false,
             selected: vec![],
             before: None,
-            undo: vec![],
-            redo: vec![],
+            history: Default::default(),
             dirty: false,
             confirm: None,
             closing: false,
@@ -177,11 +175,7 @@ impl App {
         if let Some(old) = self.before.take()
             && &old != self.page()
         {
-            self.undo.push((self.index, old));
-            if self.undo.len() > 100 {
-                self.undo.remove(0);
-            }
-            self.redo.clear();
+            self.history.record(self.index, old);
             self.dirty = true;
             self.recovery.pending = true;
             self.message.clear()
@@ -195,20 +189,9 @@ impl App {
     }
     fn history(&mut self, redo: bool) {
         self.finish();
-        let entry = if redo {
-            self.redo.pop()
-        } else {
-            self.undo.pop()
-        };
-        if let Some((i, page)) = entry {
+        if let Some(i) = self.history.step(&mut self.book.pages, redo) {
             if self.index != i {
                 self.goto(i)
-            }
-            let old = std::mem::replace(&mut self.book.pages[i], page);
-            if redo {
-                self.undo.push((i, old))
-            } else {
-                self.redo.push((i, old))
             }
             self.selected.clear();
             self.dirty = true;

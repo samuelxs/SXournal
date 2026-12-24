@@ -7,8 +7,11 @@ tools="$sdk/build-tools/35.0.0"
 platform="$sdk/platforms/android-35/android.jar"
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
-mkdir -p "$stage/classes" "$stage/dex"
-"$tools/aapt2" link --manifest test/AndroidManifest.xml -I "$platform" -o "$stage/test.apk"
+export PATH="$HOME/.cargo/bin:$PATH"
+mkdir -p "$stage/classes" "$stage/dex" "$stage/assets"
+interop=(cargo run --quiet --locked -p sxournal-core --example interop --)
+"${interop[@]}" write "$stage/assets/desktop.xoj"
+"$tools/aapt2" link --manifest test/AndroidManifest.xml -A "$stage/assets" -I "$platform" -o "$stage/test.apk"
 javac --release 8 -encoding UTF-8 -cp "$platform" -d "$stage/classes" $(find src test -name '*.java')
 "$tools/d8" --min-api 30 --lib "$platform" --classpath "$stage/classes" --output "$stage/dex" "$stage/classes/io/github/samuelxs/sxournal/PenTests.class"
 (cd "$stage/dex" && zip -q -0 ../test.apk classes.dex)
@@ -16,3 +19,5 @@ javac --release 8 -encoding UTF-8 -cp "$platform" -d "$stage/classes" $(find src
 adb -e install -r "$stage/test.apk"
 adb -e shell am instrument -w io.github.samuelxs.sxournal.test/io.github.samuelxs.sxournal.PenTests | tee "$stage/report"
 grep -q 'result=PASS' "$stage/report"
+sed -n 's/^INSTRUMENTATION_RESULT: edited=//p' "$stage/report" | tr -d '\r' | base64 -d > "$stage/returned.xoj"
+"${interop[@]}" verify "$stage/returned.xoj"

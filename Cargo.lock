@@ -3083,17 +3083,33 @@ dependencies = [
  "ab_glyph",
  "eframe",
  "epaint_default_fonts",
- "flate2",
  "image",
  "pdf-writer",
  "rfd",
  "serde",
  "serde_json",
- "sha2",
+ "sxournal-core",
  "tempfile",
  "windows 0.61.3",
- "xml-rs",
  "zip",
+]
+
+[[package]]
+name = "sxournal-android"
+version = "0.1.0"
+dependencies = [
+ "sxournal-core",
+]
+
+[[package]]
+name = "sxournal-core"
+version = "0.1.0"
+dependencies = [
+ "emath",
+ "flate2",
+ "serde",
+ "sha2",
+ "xml-rs",
 ]
 
 [[package]]

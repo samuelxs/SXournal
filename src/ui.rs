@@ -121,13 +121,13 @@ impl App {
                     }
 
                     if ui
-                        .add_enabled(!self.undo.is_empty(), Button::new("Undo"))
+                        .add_enabled(self.history.can_undo(), Button::new("Undo"))
                         .clicked()
                     {
                         self.history(false);
                     }
                     if ui
-                        .add_enabled(!self.redo.is_empty(), Button::new("Redo"))
+                        .add_enabled(self.history.can_redo(), Button::new("Redo"))
                         .clicked()
                     {
                         self.history(true);

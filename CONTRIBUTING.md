@@ -23,7 +23,26 @@ Windows PDF handling in `src/document.rs` calls safe APIs from the `windows` cra
 
 `Cargo.toml` sets `unsafe_code = "forbid"` for the package. Cargo applies this to application code, tests and future targets in this package. A local `#[allow(unsafe_code)]` cannot override it. Use the same lint for any new first-party Rust package.
 
-Run `cargo check --locked --all-targets --all-features` and `cargo test --locked --all-targets --all-features` on both Windows and Linux to cover code selected by platform.
+Run `cargo check --workspace --locked --all-targets --all-features` and `cargo test --workspace --locked` on both Windows and Linux to cover code selected by platform.
+
+## Shared Rust core
+
+The [issue #3](https://github.com/samuelxs/SXournal/issues/3) migration introduced two Rust packages. All three workspace packages forbid unsafe code.
+
+| Component | Responsibility |
+| --- | --- |
+| `crates/core` | Pages, marks, hit testing, stroke geometry, validation, history, SHA-256, linked PDF metadata and the Xournal codec. The codec converts between 96 units per inch and 72 PDF points per inch. |
+| `src` | Desktop interaction and rendering, dialogs, local PDF resolution, recovery storage, ZIP archives and PDF export. Windows uses Windows.Data.Pdf and Ubuntu uses Poppler. |
+| `crates/android` | A Rust executable packaged for each supported ABI. It converts Android's in-memory snapshots to and from the core model. |
+| `android/src` | Java handles the system keyboard, S Pen, Canvas, PdfRenderer, file permissions and lifecycle. The live canvas keeps local marks, measured text bounds, hit testing and undo so input events never wait for a helper process. Android hashes PDFs while copying their content streams. |
+
+Both clients now use one gzip/XML implementation for reading and writing `.xoj`, including text sizes, point conversion, colors, background references and hash metadata. The core uses `emath` for geometry, `serde` for model serialization, `flate2` and `xml-rs` for files, and `sha2` for desktop hashing. These were already in the lockfile. The core has no windowing, dialog or PDF rendering dependency.
+
+### Android process boundary
+
+The signed APK contains a position-independent executable named `libsxournal.so` so Android installs it in the native library directory. Java runs it with `ProcessBuilder` on a background worker for opening, saving and recovery. The helper uses standard streams and exits after one operation. This avoids handwritten JNI, additional binding frameworks and sharing memory across languages. The tradeoff is a process launch and a snapshot copy per operation.
+
+The private version 1 protocol in `RustCore.java` and `crates/android/src/main.rs` uses big-endian numbers, length-prefixed UTF-8 strings and coordinates in PDF points. Only the Xournal file is persisted. For Android, the limits are 16 MiB of uncompressed XML, 600,000 annotation points and a 32 MiB request. Conversion finishes before the app opens an existing notebook for replacement. Run the [Android interoperability test](android/README.md#instrumented-test) after changing either endpoint.
 
 ## Test the change
 

@@ -1,6 +1,6 @@
 # SXournal Android
 
-This is a native Android client targeting Android 15 (API 35), with Android 11 as the minimum. It uses Android Canvas and PdfRenderer, with no native ABI dependency. It is a separate client for the desktop application's linked Xournal format.
+The development APK targets Android 15 (API 35) and requires Android 11 or later on ARM64 or x86-64. The Galaxy S25 uses ARM64. The published 0.1.0 APK predates the [shared Rust core](../CONTRIBUTING.md#shared-rust-core).
 
 ## Quick start
 
@@ -17,16 +17,22 @@ On `dev`, **More** contains file commands, **Add page**, help and **Focus mode**
 
 ## Build
 
-From the repository root on Linux or WSL, install JDK 17, zip, OpenSSL, and Android SDK Platform 35, Build Tools 35.0.0 and platform-tools. Set ANDROID_HOME and add platform-tools to PATH.
+From the repository root on x86-64 Linux or WSL, install stable Rust with rustup, JDK 17, zip, OpenSSL, and Android SDK Platform 35, Build Tools 35.0.0 and platform-tools. Set ANDROID_HOME and add platform-tools to PATH. Use NDK r28c or set ANDROID_NDK_HOME to an equivalent NDK installation.
 
+    rustup target add aarch64-linux-android x86_64-linux-android
+    "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"
+    export CARGO_TARGET_DIR="$HOME/.cache/sxournal/android"
     bash android/build.sh
 
-The signed APK is generated in target/dist. Keep using the original signing key to update preview installations. The first build creates a private preview key and password file in the build user's ~/.android folder. Protect and retain both files for signing updates. Do not commit them. Increment versionCode before distributing a subsequent release.
+The signed development APK is generated at `target/dist/SXournal-dev-core.apk`. Keep using the original signing key to update preview installations. The first build creates a private preview key and password file in the build user's ~/.android folder. Protect and retain both files for signing updates. Do not commit them. Increment versionCode before distributing a subsequent release.
 
 ## Instrumented test
 
-Use only a dedicated, empty emulator with an on-screen keyboard. After installing the generated APK on it with adb -e install -r, run:
+Use only a dedicated, empty x86-64 emulator with an on-screen keyboard.
 
+    adb -e install -r target/dist/SXournal-dev-core.apk
     bash android/test.sh
+
+The script generates a synthetic notebook with the host Rust codec, sends it to Android as a test asset, edits it through the packaged helper and checks the returned file on the host. The test uses no personal notebooks.
 
 The separate instrumentation package checks pen gestures, keyboard visibility, text and Xournal I/O, PDF export, rendering and linked file hashing. The Android 15 x86_64 emulator used 1080 × 2340 at 420 dpi. Synthetic stylus input cannot validate Samsung firmware or its physical S Pen.

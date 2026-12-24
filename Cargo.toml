@@ -1,3 +1,8 @@
+[workspace]
+members = ["crates/core", "crates/android"]
+default-members = [".", "crates/core"]
+resolver = "3"
+
 [package]
 name = "sxournal"
 version = "0.1.0"
@@ -7,8 +12,7 @@ edition = "2024"
 unsafe_code = "forbid"
 
 [dependencies]
-flate2 = '1'
-xml-rs = '0.8'
+sxournal-core = { path = "crates/core" }
 eframe = {version="0.31", default-features=false, features=["default_fonts","glow","accesskit"]}
 serde = { version="1", features=["derive"] }
 serde_json="1"
@@ -18,7 +22,6 @@ pdf-writer="0.12"
 ab_glyph="0.2"
 epaint_default_fonts="0.31"
 tempfile="3"
-sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 windows={version="0.61",features=["Data_Pdf","Storage_Streams","Foundation","Win32_System_WinRT"]}

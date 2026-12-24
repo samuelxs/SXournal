@@ -2,7 +2,7 @@
 
 A Windows, Linux and Android notebook for marking up PDFs and blank pages. All document processing is local.
 
-For development, start from `dev` and target it with pull requests. See the [contribution and release workflow](CONTRIBUTING.md) for testing, releases and hotfixes.
+For development, start from `dev` and target it with pull requests. See the [shared Rust core](CONTRIBUTING.md#shared-rust-core) for the desktop and Android architecture and the [contribution workflow](CONTRIBUTING.md) for testing, releases and hotfixes.
 
 ## Android 11 and later
 

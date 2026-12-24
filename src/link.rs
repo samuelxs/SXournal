@@ -1,15 +1,12 @@
 use crate::document::Result;
 use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
-use sha2::{Digest, Sha256};
 use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
 };
+pub use sxournal_core::hash;
 
-pub fn hash(data: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(data))
-}
 pub enum Choice {
     Use,
     Search,
