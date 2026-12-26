@@ -42,6 +42,8 @@
               </RegistryKey>
               <RegistryValue Root="HKCU" Key="Software\SXournal" Name="InstallPath" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
               <RemoveFolder Id="RemoveApp" On="uninstall" />
+              <!-- Windows Installer removes the parent only if it is empty. -->
+              <RemoveFolder Id="RemoveEmptyPrograms" Directory="ProgramsDir" On="uninstall" />
             </Component>
           </Directory>
         </Directory>
