@@ -24,13 +24,13 @@ From the repository root on x86-64 Linux or WSL, install stable Rust with rustup
     export CARGO_TARGET_DIR="$HOME/.cache/sxournal/android"
     bash android/build.sh
 
-The signed development APK is generated at `target/dist/SXournal-dev-core.apk`. Keep using the original signing key to update preview installations. The first build creates a private preview key and password file in the build user's ~/.android folder. Protect and retain both files for signing updates. Do not commit them. Increment versionCode before distributing a subsequent release.
+The signed APK is generated at `target/dist/SXournal-<versionName>.apk`. Keep using the original signing key to update preview installations. The first build creates a private preview key and password file in the build user's ~/.android folder. Protect and retain both files for signing updates. Do not commit them. Increment versionCode before distributing a subsequent build.
 
 ## Instrumented test
 
 Use only a dedicated, empty x86-64 emulator with an on-screen keyboard.
 
-    adb -e install -r target/dist/SXournal-dev-core.apk
+    adb -e install -r target/dist/SXournal-0.2.0.apk
     bash android/test.sh
 
 The script generates a synthetic notebook with the host Rust codec, sends it to Android as a test asset, edits it through the packaged helper and checks the returned file on the host. The test uses no personal notebooks.

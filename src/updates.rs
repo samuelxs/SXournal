@@ -99,14 +99,17 @@ fn verify(o: &Offer, data: &[u8]) -> Outcome<()> {
 }
 fn stage(o: Offer) -> Outcome<tempfile::TempPath> {
     let bytes = fetch(&format!("/assets/{}", o.asset), o.size, true)?;
-    verify(&o, &bytes)?;
+    stage_bytes(&o, &bytes)
+}
+fn stage_bytes(o: &Offer, bytes: &[u8]) -> Outcome<tempfile::TempPath> {
+    verify(o, bytes)?;
     let suffix = if cfg!(windows) { ".msi" } else { ".deb" };
     let mut f = tempfile::Builder::new()
         .prefix("sxournal-")
         .suffix(suffix)
         .tempfile()
         .map_err(|e| e.to_string())?;
-    f.write_all(&bytes)
+    f.write_all(bytes)
         .and_then(|_| f.as_file().sync_all())
         .map_err(|e| e.to_string())?;
     Ok(f.into_temp_path())
@@ -168,6 +171,8 @@ pub struct Updates {
     offer: Option<Offer>,
     job: Option<JoinHandle<Outcome<Task>>>,
     installing: bool,
+    #[cfg(test)]
+    fixture: Option<Vec<u8>>,
 }
 impl Updates {
     pub fn start(&mut self) {
@@ -234,6 +239,13 @@ impl Updates {
     fn download(&mut self) {
         let Some(o) = self.offer.clone() else { return };
         self.status = "Downloading and verifying installer…".into();
+        #[cfg(test)]
+        if let Some(bytes) = self.fixture.take() {
+            self.job = Some(std::thread::spawn(move || {
+                stage_bytes(&o, &bytes).map(Task::Ready)
+            }));
+            return;
+        }
         self.job = Some(std::thread::spawn(move || stage(o).map(Task::Ready)));
     }
     fn apply(&mut self, result: Outcome<Task>, dirty: bool) -> bool {
@@ -362,6 +374,87 @@ impl Updates {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Stop at the installer boundary. Never replace the developer's application.
+    #[test]
+    #[ignore = "Requires the three local release packages in target/dist"]
+    fn candidate_update() {
+        let platforms = [
+            ("windows", format!("SXournal-{VERSION}-x64.msi")),
+            ("linux", format!("sxournal_{VERSION}-1_amd64.deb")),
+            ("android", format!("SXournal-{VERSION}.apk")),
+        ];
+        let assets: Vec<_> = platforms
+            .iter()
+            .enumerate()
+            .map(|(i, (_, name))| {
+                let bytes = fs::read(PathBuf::from("target/dist").join(name)).unwrap();
+                serde_json::json!({"id":i+1,"name":name,"size":bytes.len(),"state":"uploaded",
+                "digest":format!("sha256:{}",sxournal_core::hash(&bytes))})
+            })
+            .collect();
+        let feed=serde_json::to_vec(&serde_json::json!([{
+            "tag_name":format!("v{VERSION}"),"draft":false,"prerelease":false,
+            "published_at":"2026-12-26T00:00:00Z","body":"Focus mode and editable font sizes\n## Full changelog\nDetails",
+            "assets":assets
+        }])).unwrap();
+        for (platform, name) in platforms {
+            assert!(select(&feed, VERSION, platform).unwrap().is_none());
+            let offer = select(&feed, "0.1.0", platform).unwrap().unwrap();
+            assert_eq!(
+                offer.notes,
+                format!("v{VERSION}\nFocus mode and editable font sizes\n\n")
+            );
+            assert_eq!(offer.url, format!("{RELEASES}/tag/v{VERSION}"));
+            let data = fs::read(PathBuf::from("target/dist").join(name)).unwrap();
+            verify(&offer, &data).unwrap();
+            if platform != std::env::consts::OS {
+                continue;
+            }
+            for action in [Choice::Later, Choice::Once, Choice::Automatic] {
+                let dir = tempfile::tempdir().unwrap();
+                let pref = dir.path().join("automatic");
+                let mut u = Updates {
+                    fixture: Some(data.clone()),
+                    ..Default::default()
+                };
+                u.apply(Ok(Task::Check(Some(offer.clone()))), false);
+                assert!(u.visible && u.job.is_none());
+                if !u.choose(action, pref.clone()) {
+                    assert!(matches!(action, Choice::Later) && u.job.is_none() && !pref.exists());
+                    continue;
+                }
+                u.download();
+                let Task::Ready(path) = u.job.take().unwrap().join().unwrap().unwrap() else {
+                    panic!()
+                };
+                assert_eq!(fs::read(&path).unwrap(), data);
+                assert!(installer(&path).get_args().any(|a| a == path.as_os_str()));
+                let mut next = Updates {
+                    background: true,
+                    automatic: pref.is_file(),
+                    fixture: Some(data.clone()),
+                    ..Default::default()
+                };
+                next.apply(Ok(Task::Check(Some(offer.clone()))), false);
+                if matches!(action, Choice::Once) {
+                    assert!(next.job.is_none());
+                    continue;
+                }
+                let ready = next.job.take().unwrap().join().unwrap().unwrap();
+                assert!(matches!(ready, Task::Ready(_)));
+                // An edit completed while the download was in flight.
+                assert!(!next.apply(Ok(ready), true));
+                assert!(!next.installing && next.job.is_none());
+                let mut broken = data.clone();
+                broken.pop();
+                next.fixture = Some(broken);
+                next.apply(Ok(Task::Check(Some(offer.clone()))), false);
+                let failure = next.job.take().unwrap().join().unwrap();
+                assert!(failure.is_err());
+                assert!(!next.apply(failure, false) && !next.installing);
+            }
+        }
+    }
     #[test]
     fn installer_arguments_are_separate_and_do_not_force_a_restart() {
         let file = std::path::Path::new("folder with spaces/package");

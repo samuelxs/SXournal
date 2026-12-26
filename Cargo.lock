@@ -3078,7 +3078,7 @@ dependencies = [
 
 [[package]]
 name = "sxournal"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ab_glyph",
  "eframe",
@@ -3096,14 +3096,14 @@ dependencies = [
 
 [[package]]
 name = "sxournal-android"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "sxournal-core",
 ]
 
 [[package]]
 name = "sxournal-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "emath",
  "flate2",

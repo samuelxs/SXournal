@@ -50,7 +50,8 @@ if [[ ! -f "$key" ]]; then
    openssl rand -hex 32 > "$pass"
    keytool -genkeypair -alias sxournal -keystore "$key" -storepass:file "$pass" -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=SXournal Android Preview")
 fi
-apk="$out/SXournal-dev-core.apk"
+version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
+apk="$out/SXournal-${version:?Missing versionName}.apk"
 "$tools/apksigner" sign --ks "$key" --ks-pass "file:$pass" --v4-signing-enabled false --out "$apk" "$stage/aligned.apk"
 "$tools/apksigner" verify --verbose "$apk"
 sha256sum "$apk"
