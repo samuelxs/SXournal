@@ -1,0 +1,66 @@
+name: Windows candidate
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify packaging tools
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip'
+          $zip = Join-Path $env:RUNNER_TEMP wix.zip
+          Invoke-WebRequest $url -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne '6AC824E1642D6F7277D0ED7EA09411A508F6116BA6FAE0AA5F2C7DAA2FF43D31') {
+            throw 'WiX 3.14.1 checksum mismatch'
+          }
+          Expand-Archive $zip -DestinationPath target/wix
+          rustc --version --verbose
+
+      - name: Run Windows tests
+        run: cargo test --workspace --locked --release
+
+      - name: Build optimized desktop executable
+        run: cargo build --locked --release -p sxournal
+
+      - name: Create x64 MSI and SHA-256 checksum
+        id: package
+        shell: pwsh
+        run: |
+          ./packaging/build.ps1 -Profile release
+          $msi = @(Get-ChildItem target/dist/*.msi)
+          if ($msi.Count -ne 1) { throw 'Expected one MSI' }
+          $file = $msi[0]
+          $hash = (Get-FileHash $file).Hash.ToLowerInvariant()
+          "$hash  $($file.Name)" | Set-Content "$($file.FullName).sha256" -Encoding ascii
+          "artifact=$($file.BaseName)-candidate" >> $env:GITHUB_OUTPUT
+          "SHA-256 for $($file.Name) from $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "    $hash" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Test upgrade from v0.1.0 and uninstall
+        shell: pwsh
+        run: ./packaging/test-windows-ci.ps1
+
+      - name: Retain tested candidate for seven days
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.package.outputs.artifact }}
+          path: |
+            target/dist/*.msi
+            target/dist/*.msi.sha256
+          if-no-files-found: error
+          retention-days: 7
