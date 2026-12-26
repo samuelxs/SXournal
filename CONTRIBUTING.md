@@ -62,13 +62,29 @@ Update [Unreleased](CHANGELOG.md#unreleased) alongside each user-visible change.
 
 For a release or hotfix, review the diff since the previous tag and check the actual published assets for later additions. Move the pending entries under a heading such as `## v0.2.0 — YYYY-MM-DD` using the actual release date in UTC. Add the permanent GitHub release link, restore a fresh `## Unreleased` above it and update the comparison link to start at the new tag. Keep older sections intact.
 
+## Update delivery
+
+Use a stable `vMAJOR.MINOR.PATCH` tag. Match the desktop Cargo package version and Android versionName to the numeric part and increase the Android versionCode. Keep signing identities and the MSI UpgradeCode stable. Build these files before publishing the release, replacing VERSION with the numeric version.
+
+- `SXournal-VERSION-x64.msi`
+- `sxournal_VERSION-1_amd64.deb`
+- `SXournal-VERSION.apk`
+
+Start the GitHub notes with a short plain-language summary covering major changes, fixes and upgrade steps. Use bullets starting with **Windows**, **Ubuntu**, **Windows and Ubuntu** or **Android** in bold for platform-specific entries. Keep the summary within 1,000 characters. Then add a `## Full changelog` heading and the complete dated entry. The prompt uses this opening summary for each newer stable version in the most recent 100 releases.
+
+Before publication, check that each uploaded asset has a SHA-256 digest matching the local file. The downloader trusts GitHub and the project's release permissions. Matching a GitHub digest detects corruption but does not independently authenticate a publisher. Keep release access restricted.
+
+Run `cargo test -p sxournal --locked live_release -- --ignored --nocapture` to download and verify the three published packages without installing them. Test upgrades on disposable systems with a previous build, including decline, interrupted download, installer cancellation and preservation of settings and linked notebooks.
+
+The public repository needs no token. For authorized private access, desktop builds accept a read-only, repository-scoped GitHub token in the process environment variable `SXOURNAL_GITHUB_TOKEN`. Do not distribute it. Android uses the public API or a signed-in browser for manual downloads. Only the direct APK build adds install permission and a private read-only update provider. Use the unmodified manifest for Play builds.
+
 ## Release from dev
 
 1. Prepare version numbers and finalize the changelog on `dev` as described above.
 2. Open a pull request from `dev` into `main`. Test the release candidate on all supported platforms. Send fixes through `dev` and repeat affected checks.
 3. Merge with a merge commit to preserve the shared history. Tag the resulting `main` commit with a new version such as `v0.1.1`. Build packages from that tag.
 4. Copy the complete dated section from the tag's changelog into the GitHub release notes. Publish the installers, checksums and notes on GitHub. Verify the published notes match the section. Download each package and compare its checksum with the local build.
-5. Use the published release's `html_url` as the **What's new** link in the [planned update prompt](https://github.com/samuelxs/SXournal/issues/5). Verify it opens the notes for the offered version even after a newer release ships.
+5. Verify the update prompt's **Full release notes** link opens the exact offered tag and the prompt includes relevant changes from skipped versions.
 6. Bring `main` back into `dev` using the sync procedure below.
 
 ## Hotfixes and branch sync

@@ -25,7 +25,7 @@ Priority: optional
 Architecture: $arch
 Maintainer: SXournal <samuelxs@users.noreply.github.com>
 Installed-Size: $(du -sk "$stage/usr" | cut -f1)
-Depends: libc6 (>= 2.39), libgcc-s1, libgtk-3-0t64, libgl1, libegl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxrandr2, libxkbcommon-x11-0, libwayland-client0, poppler-utils, shared-mime-info
+Depends: libc6 (>= 2.39), libgcc-s1, libgtk-3-0t64, libgl1, libegl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxrandr2, libxkbcommon-x11-0, libwayland-client0, poppler-utils, shared-mime-info, curl, ca-certificates, pkexec
 Recommends: libgl1-mesa-dri, fonts-dejavu-core
 Description: Handwriting and PDF annotation notebook
  Draw, highlight, type and move annotations using configurable mouse buttons.

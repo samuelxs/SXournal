@@ -3108,6 +3108,7 @@ dependencies = [
  "emath",
  "flate2",
  "serde",
+ "serde_json",
  "sha2",
  "xml-rs",
 ]

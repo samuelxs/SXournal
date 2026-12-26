@@ -47,6 +47,9 @@ final class RustCore {
         byte[] data=new byte[n];in.readFully(data);
         return new String(data,UTF_8);
     }
+    String updates(String installed,byte[] feed)throws IOException{
+        return new String(call("updates:"+installed,out->out.write(feed)),UTF_8);
+    }
     byte[] encode(Notebook book)throws IOException{
         return call("write",out->{
             out.writeInt(1);

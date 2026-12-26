@@ -6,6 +6,7 @@ mod link;
 mod poppler;
 mod recovery;
 mod ui;
+mod updates;
 mod xoj;
 use Tool::*;
 use document::*;
@@ -59,6 +60,7 @@ enum Action {
     Close,
 }
 struct App {
+    updates: updates::Updates,
     recovery: recovery::Recovery,
     book: Book,
     index: usize,
@@ -115,6 +117,7 @@ impl Default for App {
         Self {
             book: Book::default(),
             recovery: Default::default(),
+            updates: Default::default(),
             index: 0,
             path: None,
             bindings: std::fs::read(config())
@@ -411,6 +414,7 @@ impl App {
             Action::New => {
                 self.recovery.clear();
                 *self = Self {
+                    updates: std::mem::take(&mut self.updates),
                     bindings: self.bindings,
                     ..Self::default()
                 }
@@ -458,6 +462,7 @@ impl App {
                     }
                 }
                 self.recovery.clear();
+                next.updates = std::mem::take(&mut self.updates);
                 *self = next;
             }
             Err(e) => self.message = format!("Open failed: {e}"),
@@ -497,6 +502,7 @@ fn main() -> eframe::Result<()> {
             if probe {
                 Ok(Box::new(RenderCheck(app)) as Box<dyn eframe::App>)
             } else {
+                app.updates.start();
                 Ok(Box::new(app))
             }
         }),

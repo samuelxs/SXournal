@@ -143,6 +143,10 @@ fn to_android(book: Notebook) -> Result<Vec<u8>> {
 }
 fn convert(mode: &str, input: &[u8]) -> Result<Vec<u8>> {
     match mode {
+        _ if mode.starts_with("updates:") => {
+            let offer = sxournal_core::updates::select(input, &mode[8..], "android")?;
+            Ok(sxournal_core::updates::android_json(offer)?)
+        }
         "read" => to_android(xoj::decode(input, MAX_XML)?),
         "write" => {
             let b = Input(input).notebook()?;

@@ -24,6 +24,20 @@ Right-click a PDF or an `.xoj` notebook and choose **Open with → SXournal**. U
 
 On Android, tap a PDF and choose SXournal. The development build also accepts Xournal files. If a file manager hides the file type and filename, use **More → Open PDF or .xoj** inside SXournal.
 
+### Updates in development builds
+
+Open **File → Updates** on Windows or Ubuntu, or **More → Updates → Check now** in the direct Android APK. The v0.1.0 installers predate this feature.
+
+SXournal checks GitHub at startup, normally once a day. It shows your installed version, the latest stable version, highlights from intervening releases and a link to the full release notes. No notes or PDF contents are sent.
+
+- **Update once** starts this update and leaves your preference unchanged.
+- **Enable automatic updates** includes the offered version. Future startup checks can download, verify and start the installer automatically. Turn this off in the same Updates menu.
+- **Later** dismisses the offer. Use the Updates menu to check again at any time.
+
+Save your work first. SXournal checks the package size and SHA-256 against GitHub before handing it to the system installer. Windows closes SXournal for the MSI. Ubuntu asks for authorization through PolicyKit. Android can ask for permission to install apps from this source and for confirmation. After granting permission, check again. Reopen SXournal after installation.
+
+If a check or download fails, retry later or use [GitHub Releases](https://github.com/samuelxs/SXournal/releases). Store builds use their store's update mechanism.
+
 ## Try it in a minute
 
 **With a mouse**, open a paper and hold **L** while dragging under a sentence. Middle-click the line to erase it, then press **Ctrl+Z** to bring it back. Right-click in the margin, type a note and press **Esc**. Your left button is still a pen.
@@ -86,7 +100,7 @@ The app also appears in the desktop application menu. To open a file, run `sxour
 To build with current stable Rust, install the Ubuntu prerequisites and run these commands from the repository root.
 
 ```sh
-sudo apt install build-essential pkg-config libgtk-3-dev libgl1-mesa-dri libxkbcommon-x11-0 poppler-utils desktop-file-utils
+sudo apt install build-essential pkg-config libgtk-3-dev libgl1-mesa-dri libxkbcommon-x11-0 poppler-utils desktop-file-utils curl ca-certificates pkexec
 cargo test --release --locked
 bash packaging/ubuntu/build.sh
 ```

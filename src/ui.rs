@@ -105,6 +105,11 @@ impl App {
                             self.export_pdf();
                         }
                         ui.separator();
+                        if ui.button("Updates").clicked() {
+                            ui.close_menu();
+                            self.finish();
+                            self.updates.open();
+                        }
                         if ui.button("Mouse controls & shortcuts").clicked() {
                             ui.close_menu();
                             self.finish();
@@ -870,7 +875,9 @@ impl App {
 }
 impl eframe::App for App {
     fn raw_input_hook(&mut self, ctx: &Context, raw: &mut RawInput) {
-        self.palette_wheel(ctx, raw);
+        if !self.updates.visible {
+            self.palette_wheel(ctx, raw);
+        }
     }
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         if ctx.input(|i| i.viewport().close_requested()) && !self.closing {
@@ -881,7 +888,7 @@ impl eframe::App for App {
                 self.confirm = Some(Action::Close)
             }
         }
-        let active = self.confirm.is_none() && !self.settings;
+        let active = self.confirm.is_none() && !self.settings && !self.updates.visible;
         if active {
             self.keys(ctx)
         }
@@ -892,6 +899,12 @@ impl eframe::App for App {
                 self.canvas(ui, active && self.confirm.is_none() && !self.settings);
             });
         self.dialogs(ctx);
+        if !self.closing && self.confirm.is_none() && !self.settings {
+            let idle = self.drag.is_none() && self.editing.is_none();
+            if self.updates.poll(ctx, idle, self.dirty) {
+                self.request(Action::Close, ctx);
+            }
+        }
         if !self.closing {
             if self.drag.as_ref().is_some_and(|d| {
                 d.tool != Pan && !d.box_select && !matches!(d.gesture, Gesture::EraserHold { .. })

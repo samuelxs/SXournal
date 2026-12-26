@@ -35,6 +35,7 @@ public final class MainActivity extends Activity {
     final ArrayDeque<ArrayList<Mark>> undo=new ArrayDeque<>(),redo=new ArrayDeque<>();
     Notebook book=new Notebook(),pending;
     RustCore core;
+    final Updates updates=new Updates(this);
     Sheet sheet;
     int index,lastInk=PEN,revision,backed;
     boolean dirty,busy,restoring;
@@ -110,6 +111,7 @@ public final class MainActivity extends Activity {
         Uri start=getIntent().getData();
         if(draft.getBaseFile().exists())recover();
         else if(start!=null&&"content".equals(start.getScheme()))load(start);
+        updates.start();
     }
     void refresh(){
         saveButton.setText(dirty?"• Save":"Save");
@@ -227,8 +229,9 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(name+(dirty?" • Unsaved":""))
         .setItems(new String[]{compact?"Show toolbar":"Focus mode · hide top toolbar",
             "Open PDF or .xoj","Save","Add page","New notebook","Ink and width","Fit page width",
-            "Export flattened PDF","Touch and pen help"},(d,i)->{
+            "Export flattened PDF","Touch and pen help","Updates"},(d,i)->{
             switch(i){
+                case 9:updates.settings();break;
                 case 0:toggleFocus();break;
                 case 1:safe(this::open);break;
                 case 2:saveAs();break;

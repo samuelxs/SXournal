@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 #[cfg(test)]
 mod tests;
+pub mod updates;
 pub mod xoj;
 
 /// Each entry owns a snapshot for one completed edit, independent of UI state.

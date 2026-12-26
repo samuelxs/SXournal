@@ -16,7 +16,11 @@ trap 'rm -rf -- "$stage"' EXIT
 out="$(pwd)/../target/dist"
 mkdir -p "$out" "$stage/classes" "$stage/dex" "$stage/gen"
 "$tools/aapt2" compile --dir res -o "$stage/res.zip"
-"$tools/aapt2" link --manifest AndroidManifest.xml -I "$platform" --java "$stage/gen" -o "$stage/app.apk" "$stage/res.zip"
+# Only direct APKs may request installation. The Play manifest stays store-managed.
+sed '/<uses-sdk/a\    <uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+/<application /a\        <provider android:name=".UpdateProvider" android:authorities="io.github.samuelxs.sxournal.update" android:exported="false" android:grantUriPermissions="true"/>
+' AndroidManifest.xml > "$stage/AndroidManifest.xml"
+"$tools/aapt2" link --manifest "$stage/AndroidManifest.xml" -I "$platform" --java "$stage/gen" -o "$stage/app.apk" "$stage/res.zip"
 # Android installs signed native artifacts under nativeLibraryDir. This one is
 # a standalone PIE using stdin/stdout, not a dynamically loaded JNI library.
 build_core() {

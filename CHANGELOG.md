@@ -6,6 +6,8 @@ Each dated section describes a published version. [Compare development with v0.1
 
 ### Added
 
+- **Windows, Ubuntu and direct Android APKs** — Review changes since your installed version, update once, enable automatic updates or decide later. Use **File → Updates** on desktop or **More → Updates** on Android. Automatic installation is off by default. The updater verifies GitHub's package size and SHA-256 and defers installation while you have unsaved annotations.
+
 - **Windows and Ubuntu** — Move a single annotation without switching tools. Hold your configured eraser button still on the mark for 400 ms, then drag when the teal outline appears. Release to resume the previous tool. A click or immediate drag still erases.
 - **Windows and Ubuntu** — Hold **Ctrl** while drawing with Pen to straighten the stroke. Release the mouse button to place the line. Hold **Shift** to constrain it to an axis.
 - **All platforms** — Set font size and color for new notes or edit existing text. Each drawing tool remembers its color. Pen and Line share a width, and Highlight has its own.
@@ -21,6 +23,8 @@ Each dated section describes a published version. [Compare development with v0.1
 - **All platforms** — Desktop and Android now use the same Rust code to read and write Xournal files, including font sizes, colors, coordinates and PDF references. Android runs the conversion in a background helper for open, save and recovery.
 
 ### Upgrading
+
+- Install the first version containing the updater manually. v0.1.0 cannot check for updates. Future updates may still need system approval. Store-managed installations use the store's update controls.
 
 - Keep the original PDF with its linked `.xoj`. No notebook conversion is required. Use `.xoj` to move annotations between desktop and Android. Desktop `.sxournal` archives remain desktop-only.
 - Install the updated Windows MSI to register the file types. On Android, save any recovery draft before uninstalling, since uninstalling deletes private app data.
