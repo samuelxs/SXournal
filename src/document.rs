@@ -1,18 +1,19 @@
+#[cfg(windows)]
+use hayro::hayro_syntax::Pdf;
 use std::{
     fs,
     io::{Read, Write},
     path::Path,
+    sync::Arc,
 };
 pub use sxournal_core::{Mark, Page, Point, Result, TOOLS, Tool, distance};
-#[cfg(windows)]
-use windows::{Data::Pdf::*, Storage::Streams::*};
 pub struct Book {
     pub source: Option<std::path::PathBuf>,
     pub relinked: bool,
     pub pages: Vec<Page>,
-    pub bytes: Vec<u8>,
+    pub bytes: Arc<Vec<u8>>,
     #[cfg(windows)]
-    pdf: Option<PdfDocument>,
+    pdf: Option<Pdf>,
     #[cfg(target_os = "linux")]
     pdf_pages: u32,
 }
@@ -20,7 +21,7 @@ impl Default for Book {
     fn default() -> Self {
         Self {
             pages: vec![Page::default()],
-            bytes: vec![],
+            bytes: Default::default(),
             #[cfg(windows)]
             pdf: None,
             #[cfg(target_os = "linux")]
@@ -50,29 +51,28 @@ impl Book {
         Ok(Self {
             pdf_pages: pages.len() as u32,
             pages,
-            bytes,
+            bytes: Arc::new(bytes),
             ..Default::default()
         })
     }
     #[cfg(windows)]
     fn load_pdf(bytes: Vec<u8>) -> Result<Self> {
-        let s = InMemoryRandomAccessStream::new()?;
-        let w = DataWriter::CreateDataWriter(&s.GetOutputStreamAt(0)?)?;
-        w.WriteBytes(&bytes)?;
-        w.StoreAsync()?.get()?;
-        w.DetachStream()?;
-        s.Seek(0)?;
-        let pdf = PdfDocument::LoadFromStreamAsync(&s)?.get()?;
-        let mut pages = vec![];
-        for i in 0..pdf.PageCount()? {
-            let page = pdf.GetPage(i)?;
-            let size = page.Size()?;
+        // Share the original, unmodified bytes with the parser and recovery code.
+        let bytes = Arc::new(bytes);
+        let pdf = Pdf::new(Arc::clone(&bytes))?;
+        let mut pages = Vec::new();
+        for (index, page) in pdf.pages().iter().enumerate() {
+            let (width, height) = page.render_dimensions();
+            // PDF points are 1/72 inch. SXournal uses 96 units per inch.
+            let size = [width / 0.75, height / 0.75];
+            if size.iter().any(|v| !v.is_finite() || *v <= 0.) {
+                return Err("Invalid PDF page size".into());
+            }
             pages.push(Page {
-                size: [size.Width, size.Height],
-                background: Some(i),
+                size,
+                background: Some(index.try_into()?),
                 marks: vec![],
             });
-            page.Close()?;
         }
         if pages.is_empty() {
             return Err("Empty PDF".into());
@@ -100,19 +100,50 @@ impl Book {
     }
     #[cfg(windows)]
     fn render_pdf(&self, i: u32, w: u32, h: u32) -> Result<image::RgbImage> {
-        let p = self.pdf.as_ref().ok_or("Missing PDF")?.GetPage(i)?;
-        let opt = PdfPageRenderOptions::new()?;
-        opt.SetDestinationWidth(w)?;
-        opt.SetDestinationHeight(h)?;
-        let stream = InMemoryRandomAccessStream::new()?;
-        p.RenderWithOptionsToStreamAsync(&stream, &opt)?.get()?;
-        p.Close()?;
-        let r = DataReader::CreateDataReader(&stream.GetInputStreamAt(0)?)?;
-        let n = stream.Size()? as u32;
-        let mut bytes = vec![0; n as usize];
-        r.LoadAsync(n)?.get()?;
-        r.ReadBytes(&mut bytes)?;
-        Ok(image::load_from_memory(&bytes)?.to_rgb8())
+        use hayro::{
+            hayro_interpret::util::TransformExt,
+            kurbo::Affine,
+            vello_cpu::{
+                Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit,
+                color::palette::css::WHITE,
+            },
+        };
+        let pdf = self.pdf.as_ref().ok_or("Missing PDF")?;
+        let page = pdf.pages().get(i as usize).ok_or("Missing PDF page")?;
+        let (width, height) = page.render_dimensions();
+        // Rasterize on the CPU. Only the finished pixels reach the UI graphics context.
+        // Use exact output dimensions, including when a notebook resizes a PDF page.
+        let mut ctx = RenderContext::new(w.try_into()?, h.try_into()?);
+        let transform =
+            Affine::scale_non_uniform(w as f64 / width as f64, h as f64 / height as f64)
+                * page.initial_transform(true).to_kurbo();
+        hayro::render_into(
+            page,
+            &hayro::RenderCache::new(),
+            &Default::default(),
+            &Default::default(),
+            &mut ctx,
+            transform,
+        );
+        ctx.flush();
+        let mut pixels = Pixmap::new(ctx.width(), ctx.height());
+        ctx.render_with(
+            &mut pixels,
+            &mut Resources::default(),
+            RasterizerSettings {
+                target_init: TargetInit::Clear(WHITE),
+                ..Default::default()
+            },
+        );
+        let mut rgb = image::RgbImage::new(w, h);
+        for (dst, src) in rgb
+            .as_mut()
+            .chunks_exact_mut(3)
+            .zip(pixels.data_as_u8_slice().chunks_exact(4))
+        {
+            dst.copy_from_slice(&src[..3]);
+        }
+        Ok(rgb)
     }
     pub fn save(&self, path: &Path) -> Result<()> {
         if crate::xoj::is_xoj(path) {
@@ -170,7 +201,7 @@ impl Book {
         let count = self.pdf_pages;
         #[cfg(windows)]
         let count = match &self.pdf {
-            Some(pdf) => pdf.PageCount()?,
+            Some(pdf) => pdf.pages().len().try_into()?,
             None => 0,
         };
         sxournal_core::validate_pages(pages, Some(count))

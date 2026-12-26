@@ -22,6 +22,10 @@ Each dated section describes a published version. [Compare development with v0.1
 - **Android** — The compact layout replaces the three-row toolbar. **More → Focus mode** hides the top row while keeping all six tools and S Pen gestures available. Use **More → Show toolbar** to restore it. A dot beside Save or More signals unsaved edits.
 - **All platforms** — Desktop and Android now use the same Rust code to read and write Xournal files, including font sizes, colors, coordinates and PDF references. Android runs the conversion in a background helper for open, save and recovery.
 
+### Fixed
+
+- **Windows** — Closing SXournal after viewing a PDF could crash on systems with Intel Arc graphics. PDF pages are now rendered on the CPU. Existing annotations and the original PDF remain in the same coordinate system.
+
 ### Upgrading
 
 - Install the first version containing the updater manually. v0.1.0 cannot check for updates. Future updates may still need system approval. Store-managed installations use the store's update controls.

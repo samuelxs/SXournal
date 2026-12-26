@@ -63,6 +63,38 @@ fn move_and_delete_group() {
     assert_eq!(a.page().marks.len(), 2)
 }
 #[test]
+#[cfg(windows)]
+fn windows_pdf_repeated_render_and_close() {
+    use pdf_writer::{Content, Pdf, Rect, Ref};
+    let mut doc = Pdf::new();
+    let (catalog, pages, page, content) = (Ref::new(1), Ref::new(2), Ref::new(3), Ref::new(4));
+    doc.catalog(catalog).pages(pages);
+    doc.pages(pages).kids([page]).count(1);
+    doc.page(page)
+        .parent(pages)
+        .media_box(Rect::new(0., 0., 240., 180.))
+        .crop_box(Rect::new(10., 20., 154., 92.))
+        .rotate(90)
+        .contents(content);
+    let mut ink = Content::new();
+    ink.set_fill_rgb(1., 0., 0.)
+        .rect(64., 38., 36., 36.)
+        .fill_nonzero();
+    doc.stream(content, &ink.finish());
+    let bytes = doc.finish();
+    for _ in 0..5 {
+        let book = Book::from_pdf(bytes.clone()).unwrap();
+        let page = &book.pages[0];
+        assert_eq!(page.size, [96., 192.]);
+        let image = book.raster(page, 1.25).unwrap();
+        assert_eq!(image.dimensions(), (120, 240));
+        assert_eq!(image.get_pixel(60, 120).0, [255, 0, 0]);
+        assert_eq!(image.get_pixel(1, 1).0, [255; 3]);
+        drop(book);
+        assert_eq!(image.get_pixel(60, 120).0, [255, 0, 0]);
+    }
+}
+#[test]
 fn export_import_save_reload() {
     let mut a = App::default();
     line(&mut a);
@@ -85,7 +117,7 @@ fn export_import_save_reload() {
     b.save(&path).unwrap();
     let restored = Book::open(&path).unwrap();
     assert_eq!(b.pages, restored.pages);
-    assert_eq!(pdf, restored.bytes);
+    assert_eq!(pdf, *restored.bytes);
     assert!(restored.export().unwrap().starts_with(b"%PDF"));
 }
 #[test]
@@ -180,7 +212,7 @@ fn pdf_suggests_original_xournal_name_and_reopens() {
     a.book.save(&dest).unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), pdf);
     let b = Book::open(&dest).unwrap();
-    assert_eq!(b.bytes, pdf);
+    assert_eq!(*b.bytes, pdf);
     assert_eq!(b.pages.len(), 2);
     assert_eq!(b.pages[0].marks[1].text, note);
     assert_eq!(b.pages[0].marks[0].points, a.page().marks[0].points);

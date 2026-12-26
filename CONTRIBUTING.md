@@ -19,7 +19,7 @@ Ask Samuel for explicit approval before introducing any unsafe code or relaxing 
 
 The [issue #2](https://github.com/samuelxs/SXournal/issues/2) audit found **no first-party unsafe Rust and no required exceptions**. It covered all nine Rust files under `src/` at `915bedb`, including tests and platform-specific modules. Cargo metadata listed one binary and no custom build script. The Android client contained no Rust targets.
 
-Windows PDF handling in `src/document.rs` calls safe APIs from the `windows` crate. Linux rendering in `src/poppler.rs` runs Poppler utilities through `std::process::Command`. The audit covers SXournal's calls. Third-party crates, operating system libraries and external programs may use unsafe code internally and were outside its scope.
+Windows PDF handling in `src/document.rs` uses Hayro's safe CPU rendering API. Linux rendering in `src/poppler.rs` runs Poppler utilities through `std::process::Command`. The audit covers SXournal's calls. Third-party crates, operating system libraries and external programs may use unsafe code internally and were outside its scope.
 
 `Cargo.toml` sets `unsafe_code = "forbid"` for the package. Cargo applies this to application code, tests and future targets in this package. A local `#[allow(unsafe_code)]` cannot override it. Use the same lint for any new first-party Rust package.
 
@@ -32,7 +32,7 @@ The [issue #3](https://github.com/samuelxs/SXournal/issues/3) migration introduc
 | Component | Responsibility |
 | --- | --- |
 | `crates/core` | Pages, marks, hit testing, stroke geometry, validation, history, SHA-256, linked PDF metadata and the Xournal codec. The codec converts between 96 units per inch and 72 PDF points per inch. |
-| `src` | Desktop interaction and rendering, dialogs, local PDF resolution, recovery storage, ZIP archives and PDF export. Windows uses Windows.Data.Pdf and Ubuntu uses Poppler. |
+| `src` | Desktop interaction and rendering, dialogs, local PDF resolution, recovery storage, ZIP archives and PDF export. Windows uses Hayro and Ubuntu uses Poppler. |
 | `crates/android` | A Rust executable packaged for each supported ABI. It converts Android's in-memory snapshots to and from the core model. |
 | `android/src` | Java handles the system keyboard, S Pen, Canvas, PdfRenderer, file permissions and lifecycle. The live canvas keeps local marks, measured text bounds, hit testing and undo so input events never wait for a helper process. Android hashes PDFs while copying their content streams. |
 
@@ -55,6 +55,8 @@ Run the checks for each affected platform. For documentation changes, check link
 | Android | Follow the [Android build and emulator instructions](android/README.md). Test changes to S Pen gestures on a physical device as well. |
 
 For annotation changes, open a PDF, draw, erase, move, undo, save and reopen the notebook. For file format changes, reopen the same files on all affected platforms.
+
+On Windows, check PDF shutdown on a physical machine as well. Run the packaged executable with `--check-render` and the path to a PDF containing dark text on a white first page. Wait for the process and verify exit code 0. The old Windows.Data.Pdf path could produce a valid screenshot before failing on exit in the Intel graphics driver. Also open the file normally and close the window.
 
 ## Maintain the changelog
 
