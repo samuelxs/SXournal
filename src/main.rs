@@ -469,7 +469,29 @@ impl App {
         }
     }
 }
+#[cfg(windows)]
+fn main() -> std::result::Result<(), String> {
+    // Let the UI thread finish its COM and window teardown before process exit.
+    // The native PDF engine holds graphics resources beyond the last page.
+    std::thread::Builder::new()
+        .name("SXournal UI".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| run().map_err(|e| e.to_string()))
+        .map_err(|e| e.to_string())?
+        .join()
+        .map_err(|_| "Window thread failed".to_owned())?
+}
+
+#[cfg(not(windows))]
 fn main() -> eframe::Result<()> {
+    run()
+}
+
+fn run() -> eframe::Result<()> {
+    #[cfg(windows)]
+    use winit::platform::windows::EventLoopBuilderExtWindows;
+    #[cfg(windows)]
+    let _sta = windows::core::init_sta().map_err(|e| eframe::Error::AppCreation(Box::new(e)))?;
     let mut args = std::env::args_os().skip(1);
     let mut path = args.next();
     let probe = path.as_deref() == Some(std::ffi::OsStr::new("--check-render"));
@@ -479,6 +501,10 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "SXournal",
         eframe::NativeOptions {
+            #[cfg(windows)]
+            event_loop_builder: Some(Box::new(|builder| {
+                builder.with_any_thread(true);
+            })),
             viewport: ViewportBuilder::default()
                 .with_inner_size([1180., 850.])
                 .with_min_inner_size([840., 530.]),

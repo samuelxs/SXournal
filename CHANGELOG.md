@@ -24,7 +24,7 @@ Each dated section describes a published version. [Compare development with v0.1
 
 ### Fixed
 
-- **Windows** — Closing SXournal after viewing a PDF could crash on systems with Intel Arc graphics. PDF pages are now rendered on the CPU. Existing annotations and the original PDF remain in the same coordinate system.
+- **Windows** — Closing SXournal after viewing a PDF could crash on systems with Intel Arc graphics. SXournal now finishes the Windows UI thread before process exit and keeps PDF bitmaps aligned with annotations when Windows scales the display.
 
 ### Upgrading
 

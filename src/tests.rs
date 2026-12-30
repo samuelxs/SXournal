@@ -65,6 +65,8 @@ fn move_and_delete_group() {
 #[test]
 #[cfg(windows)]
 fn windows_pdf_repeated_render_and_close() {
+    #[cfg(windows)]
+    let _sta = windows::core::init_sta().unwrap();
     use pdf_writer::{Content, Pdf, Rect, Ref};
     let mut doc = Pdf::new();
     let (catalog, pages, page, content) = (Ref::new(1), Ref::new(2), Ref::new(3), Ref::new(4));
@@ -96,6 +98,8 @@ fn windows_pdf_repeated_render_and_close() {
 }
 #[test]
 fn export_import_save_reload() {
+    #[cfg(windows)]
+    let _sta = windows::core::init_sta().unwrap();
     let mut a = App::default();
     line(&mut a);
     a.book.pages.push(Page::default());
@@ -117,11 +121,13 @@ fn export_import_save_reload() {
     b.save(&path).unwrap();
     let restored = Book::open(&path).unwrap();
     assert_eq!(b.pages, restored.pages);
-    assert_eq!(pdf, *restored.bytes);
+    assert_eq!(pdf, restored.bytes);
     assert!(restored.export().unwrap().starts_with(b"%PDF"));
 }
 #[test]
 fn blank_and_invalid_inputs() {
+    #[cfg(windows)]
+    let _sta = windows::core::init_sta().unwrap();
     let mut app = App {
         bindings: DEFAULTS,
         ..App::default()
@@ -189,6 +195,8 @@ fn canvas_switches_between_buttons_and_typing() {
 }
 #[test]
 fn pdf_suggests_original_xournal_name_and_reopens() {
+    #[cfg(windows)]
+    let _sta = windows::core::init_sta().unwrap();
     assert_eq!(DEFAULTS, [Pen, Text, Erase, Select, Highlight]);
     let mut a = App {
         bindings: DEFAULTS,
@@ -212,7 +220,7 @@ fn pdf_suggests_original_xournal_name_and_reopens() {
     a.book.save(&dest).unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), pdf);
     let b = Book::open(&dest).unwrap();
-    assert_eq!(*b.bytes, pdf);
+    assert_eq!(b.bytes, pdf);
     assert_eq!(b.pages.len(), 2);
     assert_eq!(b.pages[0].marks[1].text, note);
     assert_eq!(b.pages[0].marks[0].points, a.page().marks[0].points);
